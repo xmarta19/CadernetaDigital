@@ -3,8 +3,29 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
+    // Funções de apoio
+
     function autenticado() {
       return request.auth != null;
+    }
+
+    function caminho(colecao, id) {
+      return /databases/$(database)/documents/$(colecao)/$(id);
+    }
+
+    function utilizador(uid) {
+      return get(caminho('users', uid)).data;
+    }
+
+    function temPerfil(perfil) {
+      return autenticado()
+        && exists(caminho('users', request.auth.uid))
+        && utilizador(request.auth.uid).role == perfil;
+    }
+
+    // Secretaria e admin gerem a escola no painel web.
+    function gestao() {
+      return temPerfil('secretaria') || temPerfil('admin');
     }
 
     // Email da conta em minúsculas. Só conta se estiver verificado (as contas Google estão).
@@ -20,35 +41,148 @@ service cloud.firestore {
     }
 
     function meuConvite() {
-      return get(/databases/$(database)/documents/convites/$(meuEmail())).data;
+      return get(caminho('convites', meuEmail())).data;
     }
 
     // Perfis
+
     match /users/{uid} {
-      // Cada utilizador só lê o seu próprio documento.
-      allow read: if autenticado() && request.auth.uid == uid;
+      // O próprio, o instrutor dos seus alunos, e a secretaria e o admin.
+      allow read: if autenticado() && (
+        request.auth.uid == uid
+        || resource.data.get('instrutorId', null) == request.auth.uid
+        || gestao()
+      );
 
       // No primeiro login com Google, o utilizador cria o seu perfil a partir do convite.
       // Tem de ser exatamente igual ao convite: ninguém escolhe o próprio perfil.
       allow create: if emailVerificado()
         && request.auth.uid == uid
-        && exists(/databases/$(database)/documents/convites/$(meuEmail()))
+        && exists(caminho('convites', meuEmail()))
         && request.resource.data.keys().hasOnly(['nome', 'role', 'email', 'instrutorId'])
         && request.resource.data.nome == meuConvite().nome
         && request.resource.data.role == meuConvite().role
         && request.resource.data.email == meuEmail()
         && request.resource.data.get('instrutorId', null) == meuConvite().get('instrutorId', null);
-
-      // Não há update nem delete pela app.
     }
 
-    // Convites da escola (documento com o ID igual ao email em minúsculas).
-    // Cada pessoa só lê o seu convite. Os convites são criados na consola ou, mais tarde, pela secretaria.
+    // Convites da escola (ID do documento = email em minúsculas). Cada pessoa só lê o seu.
     match /convites/{email} {
       allow read: if emailVerificado() && meuEmail() == email;
     }
 
-    // As regras das aulas e das marcações entram nos próximos passos.
+    // Aulas
+
+    function notaValida(av, k) {
+      return !(k in av) || (av[k] is int && av[k] >= 1 && av[k] <= 5);
+    }
+
+    function avaliacoesValidas(av) {
+      return av is map
+        && av.size() > 0
+        && av.keys().hasOnly(['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12'])
+        && notaValida(av, '1') && notaValida(av, '2') && notaValida(av, '3')
+        && notaValida(av, '4') && notaValida(av, '5') && notaValida(av, '6')
+        && notaValida(av, '7') && notaValida(av, '8') && notaValida(av, '9')
+        && notaValida(av, '10') && notaValida(av, '11') && notaValida(av, '12');
+    }
+
+    function aulaValida(d, lessonId) {
+      return d.keys().hasOnly(['id', 'alunoId', 'instrutorId', 'data', 'duracaoMin',
+                               'avaliacoes', 'observacoes', 'criadoEm', 'marcacaoId'])
+        && d.id == lessonId
+        && d.instrutorId == request.auth.uid
+        && d.data is int
+        && d.criadoEm is int
+        && d.duracaoMin in [45, 60, 90]
+        && avaliacoesValidas(d.avaliacoes)
+        && d.observacoes is string
+        && d.observacoes.size() <= 1000;
+    }
+
+    match /lessons/{lessonId} {
+      // O instrutor e o aluno da aula, e o admin. A secretaria não lê as aulas (tem as notas).
+      // Ler uma aula que ainda não existe é preciso na transação de gravação.
+      allow read: if autenticado() && (
+        (resource == null && temPerfil('instrutor'))
+        || resource.data.instrutorId == request.auth.uid
+        || resource.data.alunoId == request.auth.uid
+        || temPerfil('admin')
+      );
+
+      // Só o instrutor do aluno cria a aula. Não há update nem delete:
+      // assim as notas não mudam depois de contadas nas estatísticas.
+      allow create: if temPerfil('instrutor')
+        && aulaValida(request.resource.data, lessonId)
+        && utilizador(request.resource.data.alunoId).get('instrutorId', null) == request.auth.uid;
+    }
+
+    // Resumos e estatísticas (o que a secretaria vê, sem notas)
+
+    // A aula foi criada nesta mesma transação.
+    function aulaCriadaAgora(aulaId) {
+      return !exists(caminho('lessons', aulaId))
+        && existsAfter(caminho('lessons', aulaId));
+    }
+
+    function aulaDepois(aulaId) {
+      return getAfter(caminho('lessons', aulaId)).data;
+    }
+
+    match /resumos/{alunoId} {
+      allow read: if autenticado() && (
+        request.auth.uid == alunoId
+        || (resource == null && temPerfil('instrutor'))
+        || resource.data.instrutorId == request.auth.uid
+        || gestao()
+      );
+
+      // Só é escrito junto com uma aula nova desse aluno, e conta mais uma aula.
+      allow create, update: if temPerfil('instrutor')
+        && request.resource.data.keys().hasOnly(['instrutorId', 'aulas', 'ultimaAula', 'ultimaAulaId',
+                                                 'pronto', 'competenciasProntas'])
+        && request.resource.data.instrutorId == request.auth.uid
+        && aulaCriadaAgora(request.resource.data.ultimaAulaId)
+        && aulaDepois(request.resource.data.ultimaAulaId).alunoId == alunoId
+        && request.resource.data.aulas == (resource == null ? 0 : resource.data.aulas) + 1
+        && request.resource.data.ultimaAula is int
+        && request.resource.data.pronto is bool
+        && request.resource.data.competenciasProntas is int
+        && request.resource.data.competenciasProntas >= 0
+        && request.resource.data.competenciasProntas <= 12;
+    }
+
+    // A soma e a contagem de uma competência aumentam exatamente com a nota da aula nova.
+    function somaCerta(antes, depois, av, k) {
+      return depois.soma.get(k, 0) == antes.soma.get(k, 0) + av.get(k, 0)
+        && depois.contagem.get(k, 0) == antes.contagem.get(k, 0) + (k in av ? 1 : 0);
+    }
+
+    function estatisticasCertas(antes, depois) {
+      let av = aulaDepois(depois.ultimaAulaId).avaliacoes;
+      return depois.keys().hasOnly(['aulas', 'soma', 'contagem', 'ultimaAulaId'])
+        && aulaCriadaAgora(depois.ultimaAulaId)
+        && aulaDepois(depois.ultimaAulaId).instrutorId == request.auth.uid
+        && depois.aulas == antes.aulas + 1
+        && somaCerta(antes, depois, av, '1') && somaCerta(antes, depois, av, '2')
+        && somaCerta(antes, depois, av, '3') && somaCerta(antes, depois, av, '4')
+        && somaCerta(antes, depois, av, '5') && somaCerta(antes, depois, av, '6')
+        && somaCerta(antes, depois, av, '7') && somaCerta(antes, depois, av, '8')
+        && somaCerta(antes, depois, av, '9') && somaCerta(antes, depois, av, '10')
+        && somaCerta(antes, depois, av, '11') && somaCerta(antes, depois, av, '12');
+    }
+
+    match /estatisticas/{instrutorId} {
+      allow read: if autenticado() && (request.auth.uid == instrutorId || gestao());
+
+      // Só o próprio instrutor, junto com uma aula nova, e com os números certos.
+      allow create: if temPerfil('instrutor') && request.auth.uid == instrutorId
+        && estatisticasCertas({'aulas': 0, 'soma': {}, 'contagem': {}}, request.resource.data);
+      allow update: if temPerfil('instrutor') && request.auth.uid == instrutorId
+        && estatisticasCertas(resource.data, request.resource.data);
+    }
+
+    // As regras das marcações entram no passo das marcações.
     // Tudo o que não está acima é recusado.
   }
 }

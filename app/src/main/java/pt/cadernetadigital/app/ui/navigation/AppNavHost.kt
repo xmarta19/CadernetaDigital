@@ -11,6 +11,7 @@ import androidx.navigation.compose.rememberNavController
 import pt.cadernetadigital.app.CadernetaApp
 import pt.cadernetadigital.app.model.Perfil
 import pt.cadernetadigital.app.ui.componentes.EcraEmConstrucao
+import pt.cadernetadigital.app.ui.instrutor.InstrutorApp
 import pt.cadernetadigital.app.ui.login.LoginScreen
 
 /** Nomes das rotas da app. */
@@ -44,7 +45,7 @@ fun AppNavHost(modifier: Modifier = Modifier) {
             LoginScreen(aoEntrar = { perfil -> navController.irPara(Rotas.doPerfil(perfil)) })
         }
         composable(Rotas.INSTRUTOR) {
-            EcraEmConstrucao("Agenda do instrutor", container.utilizadorAtual()?.nome, sair)
+            InstrutorApp(aoSair = sair)
         }
         composable(Rotas.ALUNO) {
             EcraEmConstrucao("O meu progresso", container.utilizadorAtual()?.nome, sair)

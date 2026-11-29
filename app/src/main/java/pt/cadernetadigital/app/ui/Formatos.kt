@@ -1,0 +1,30 @@
+package pt.cadernetadigital.app.ui
+
+import pt.cadernetadigital.app.model.HorarioEscola
+import java.time.Instant
+import java.time.ZonedDateTime
+
+private val DIAS = listOf("Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom")
+private val MESES = listOf("jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez")
+
+private fun local(epochMillis: Long): ZonedDateTime =
+    Instant.ofEpochMilli(epochMillis).atZone(HorarioEscola.ZONA)
+
+/** "Sex, 27 nov" */
+fun dataCurta(epochMillis: Long): String {
+    val d = local(epochMillis)
+    return "${DIAS[d.dayOfWeek.value - 1]}, ${d.dayOfMonth} ${MESES[d.monthValue - 1]}"
+}
+
+/** "Sex, 27 nov, 10:30" */
+fun dataEHora(epochMillis: Long): String {
+    val d = local(epochMillis)
+    return "${dataCurta(epochMillis)}, ${"%02d:%02d".format(d.hour, d.minute)}"
+}
+
+/** Iniciais para o avatar: "Ana Ribeiro" -> "AR". */
+fun iniciais(nome: String): String =
+    nome.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+        .let { partes -> listOfNotNull(partes.firstOrNull(), partes.drop(1).lastOrNull()) }
+        .joinToString("") { it.first().uppercase() }
+        .ifEmpty { "?" }

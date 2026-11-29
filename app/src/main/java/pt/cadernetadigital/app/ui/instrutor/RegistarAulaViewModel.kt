@@ -1,0 +1,123 @@
+package pt.cadernetadigital.app.ui.instrutor
+
+import android.os.SystemClock
+import android.util.Log
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
+import androidx.lifecycle.createSavedStateHandle
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import com.google.firebase.firestore.FirebaseFirestoreException
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import pt.cadernetadigital.app.AppContainer
+import pt.cadernetadigital.app.CadernetaApp
+import pt.cadernetadigital.app.data.RedeFracaException
+import pt.cadernetadigital.app.data.SemRedeException
+import pt.cadernetadigital.app.model.Aula
+import pt.cadernetadigital.app.model.validarAula
+import java.util.UUID
+
+data class RegistoEstado(
+    val duracaoMin: Int? = 60,
+    /** competenciaId -> nota. Só as competências tocadas. */
+    val notas: Map<Int, Int> = emptyMap(),
+    val observacoes: String = "",
+    val aGuardar: Boolean = false,
+    val erro: String? = null,
+    val guardada: Boolean = false,
+)
+
+/**
+ * Registo de uma aula pelo instrutor.
+ *
+ * O ID da aula (UUID) é criado quando o ecrã abre e não muda. Se a gravação falhar e o instrutor
+ * carregar outra vez em Guardar, é a mesma aula: nunca fica duplicada.
+ */
+class RegistarAulaViewModel(
+    private val alunoId: String,
+    private val container: AppContainer,
+) : ViewModel() {
+
+    private val aulaId = UUID.randomUUID().toString()
+    private val inicioAula = System.currentTimeMillis()
+
+    // Para medir o tempo de registo (meta: menos de 30 segundos).
+    private val abertoEm = SystemClock.elapsedRealtime()
+
+    private val _estado = MutableStateFlow(RegistoEstado())
+    val estado: StateFlow<RegistoEstado> = _estado.asStateFlow()
+
+    val inicio: Long get() = inicioAula
+    val modo: String get() = container.lessonRepository.modo
+
+    fun escolherDuracao(min: Int) = _estado.update { it.copy(duracaoMin = min, erro = null) }
+
+    /** Tocar na nota escolhida outra vez tira a avaliação dessa competência. */
+    fun darNota(competenciaId: Int, nota: Int) = _estado.update {
+        val novas = if (it.notas[competenciaId] == nota) it.notas - competenciaId else it.notas + (competenciaId to nota)
+        it.copy(notas = novas, erro = null)
+    }
+
+    fun mudarObservacoes(texto: String) = _estado.update { it.copy(observacoes = texto.take(1000)) }
+
+    fun guardar(aulasDoAluno: List<Aula>) {
+        val atual = _estado.value
+        if (atual.aGuardar || atual.guardada) return
+        validarAula(atual.duracaoMin, atual.notas)?.let { erro ->
+            _estado.update { it.copy(erro = erro) }
+            return
+        }
+        val instrutor = container.utilizadorAtual() ?: return
+
+        val aula = Aula(
+            id = aulaId,
+            alunoId = alunoId,
+            instrutorId = instrutor.uid,
+            data = inicioAula,
+            duracaoMin = atual.duracaoMin!!,
+            avaliacoes = atual.notas,
+            observacoes = atual.observacoes.trim(),
+            criadoEm = System.currentTimeMillis(),
+        )
+
+        _estado.update { it.copy(aGuardar = true, erro = null) }
+        viewModelScope.launch {
+            try {
+                container.lessonRepository.guardar(aula, aulasDoAluno)
+                val ms = SystemClock.elapsedRealtime() - abertoEm
+                Log.i(TAG_TEMPO, "modo=$modo tempo=${ms}ms competencias=${aula.avaliacoes.size} aula=$aulaId")
+                _estado.update { it.copy(aGuardar = false, guardada = true) }
+            } catch (e: Exception) {
+                Log.w(TAG, "Não guardou a aula $aulaId", e)
+                _estado.update { it.copy(aGuardar = false, erro = mensagemDeErro(e)) }
+            }
+        }
+    }
+
+    private fun mensagemDeErro(e: Exception): String = when (e) {
+        is SemRedeException -> "Sem internet. A aula não foi guardada."
+        is RedeFracaException -> "A rede está fraca e o servidor não confirmou. Tenta outra vez (não fica duplicada)."
+        is FirebaseFirestoreException ->
+            if (e.code == FirebaseFirestoreException.Code.PERMISSION_DENIED) "Sem permissão para guardar esta aula."
+            else "Não foi possível guardar a aula. Tenta outra vez."
+        else -> "Não foi possível guardar a aula. Tenta outra vez."
+    }
+
+    companion object {
+        private const val TAG = "RegistarAula"
+        const val TAG_TEMPO = "TempoRegisto"
+
+        val Factory = viewModelFactory {
+            initializer {
+                val app = this[APPLICATION_KEY] as CadernetaApp
+                val alunoId = checkNotNull(createSavedStateHandle().get<String>("alunoId"))
+                RegistarAulaViewModel(alunoId, app.container)
+            }
+        }
+    }
+}

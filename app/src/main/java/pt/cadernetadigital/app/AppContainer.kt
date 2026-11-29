@@ -6,7 +6,11 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreSettings
 import com.google.firebase.firestore.MemoryCacheSettings
+import pt.cadernetadigital.app.data.AulasFirestore
 import pt.cadernetadigital.app.data.AuthRepository
+import pt.cadernetadigital.app.data.LessonRepository
+import pt.cadernetadigital.app.data.OnlineLessonRepository
+import pt.cadernetadigital.app.data.Rede
 import pt.cadernetadigital.app.data.Preferencias
 import pt.cadernetadigital.app.data.UserRepository
 import pt.cadernetadigital.app.model.Perfil
@@ -37,6 +41,11 @@ class AppContainer(context: Context) {
     val preferencias by lazy { Preferencias(appContext) }
     val authRepository by lazy { AuthRepository(auth) }
     val userRepository by lazy { UserRepository(firestore, preferencias) }
+    val rede by lazy { Rede(appContext) }
+    val aulasFirestore by lazy { AulasFirestore(firestore) }
+
+    /** Abordagem usada para gravar as aulas. A abordagem B (offline-first) entra no passo seguinte. */
+    val lessonRepository: LessonRepository by lazy { OnlineLessonRepository(aulasFirestore, rede) }
 
     /** Quem já tem sessão iniciada (guardado no telemóvel), ou null se tiver de fazer login. */
     fun utilizadorAtual(): Utilizador? {

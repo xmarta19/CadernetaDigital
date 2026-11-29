@@ -3,6 +3,9 @@ package pt.cadernetadigital.app.data
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FirebaseFirestore
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.tasks.await
 import pt.cadernetadigital.app.model.Perfil
 import pt.cadernetadigital.app.model.Utilizador
@@ -64,6 +67,25 @@ class UserRepository(
             perfil = perfil,
             instrutorId = doc.getString("instrutorId"),
         )
+    }
+
+    /** Alunos de um instrutor, atualizados em tempo real, por ordem alfabética. */
+    fun alunosDoInstrutor(instrutorId: String): Flow<List<Utilizador>> = callbackFlow {
+        // O filtro por instrutorId é obrigatório: as regras recusam consultas sem ele.
+        val registo = firestore.collection(USERS)
+            .whereEqualTo("instrutorId", instrutorId)
+            .addSnapshotListener { snap, erro ->
+                if (erro != null) {
+                    close(erro)
+                    return@addSnapshotListener
+                }
+                val alunos = snap?.documents.orEmpty()
+                    .mapNotNull { paraUtilizador(it.id, it) }
+                    .filter { it.perfil == Perfil.ALUNO }
+                    .sortedBy { it.nome.lowercase() }
+                trySend(alunos)
+            }
+        awaitClose { registo.remove() }
     }
 
     fun utilizadorGuardado(uid: String): Utilizador? = preferencias.utilizadorGuardado(uid)
