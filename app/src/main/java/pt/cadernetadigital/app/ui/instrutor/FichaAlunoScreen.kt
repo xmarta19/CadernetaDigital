@@ -119,8 +119,12 @@ fun FichaAlunoScreen(item: AlunoComAulas?, aoVoltar: () -> Unit, aoRegistar: () 
             }
             item.aulas.sortedByDescending { it.data }.take(5).forEach { aula ->
                 Cartao(Modifier.fillMaxWidth()) {
-                    Row {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(dataCurta(aula.data), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                        if (aula.pendente) {
+                            Chip("Por sincronizar", TipoChip.AVISO)
+                            Spacer(Modifier.width(8.dp))
+                        }
                         Text(
                             "${aula.duracaoMin} min",
                             style = MaterialTheme.typography.bodyMedium,

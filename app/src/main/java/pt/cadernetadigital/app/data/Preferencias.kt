@@ -39,7 +39,13 @@ class Preferencias(context: Context) {
         remove(INSTRUTOR_ID)
     }
 
+    /** Abordagem de gravação das aulas ("A" ou "B"), escolhida nas definições. Por omissão, B. */
+    var modoGravacao: String
+        get() = prefs.getString(MODO, "B") ?: "B"
+        set(valor) = prefs.edit { putString(MODO, valor) }
+
     private companion object {
+        const val MODO = "modoGravacao"
         const val UID = "uid"
         const val NOME = "nome"
         const val PERFIL = "perfil"

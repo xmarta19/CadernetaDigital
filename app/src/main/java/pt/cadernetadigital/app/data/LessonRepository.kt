@@ -1,6 +1,10 @@
 package pt.cadernetadigital.app.data
 
+import android.content.Context
 import kotlinx.coroutines.withTimeoutOrNull
+import pt.cadernetadigital.app.data.local.AulaDao
+import pt.cadernetadigital.app.data.local.AulaEntity
+import pt.cadernetadigital.app.data.sync.SyncWorker
 import pt.cadernetadigital.app.model.Aula
 import kotlin.time.Duration.Companion.seconds
 
@@ -29,6 +33,7 @@ interface LessonRepository {
  */
 class OnlineLessonRepository(
     private val aulas: AulasFirestore,
+    private val aulaDao: AulaDao,
     private val rede: Rede,
 ) : LessonRepository {
 
@@ -37,9 +42,32 @@ class OnlineLessonRepository(
     override suspend fun guardar(aula: Aula, aulasDoAluno: List<Aula>) {
         if (!rede.temInternet()) throw SemRedeException()
         withTimeoutOrNull(TIMEOUT) { aulas.gravar(aula, aulasDoAluno) } ?: throw RedeFracaException()
+        // Já está no servidor. Fica também no telemóvel, para aparecer logo na ficha.
+        aulaDao.guardar(AulaEntity.deModelo(aula, AulaEntity.SINCRONIZADA))
     }
 
     private companion object {
         val TIMEOUT = 10.seconds
+    }
+}
+
+/**
+ * Abordagem B (offline-first): grava primeiro no telemóvel (Room) com o estado PENDENTE
+ * e pede ao WorkManager para enviar quando houver rede. Funciona sem rede e é instantâneo.
+ *
+ * O envio é feito pelo [SyncWorker], que sobrevive à app fechada e repete se falhar.
+ * Como o ID da aula é sempre o mesmo e a transação não volta a gravar uma aula que já existe,
+ * repetir o envio nunca cria duplicados.
+ */
+class OfflineLessonRepository(
+    private val context: Context,
+    private val aulaDao: AulaDao,
+) : LessonRepository {
+
+    override val modo = "B"
+
+    override suspend fun guardar(aula: Aula, aulasDoAluno: List<Aula>) {
+        aulaDao.guardar(AulaEntity.deModelo(aula, AulaEntity.PENDENTE))
+        SyncWorker.agendar(context)
     }
 }

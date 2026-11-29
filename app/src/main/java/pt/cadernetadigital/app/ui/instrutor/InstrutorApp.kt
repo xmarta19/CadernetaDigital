@@ -18,7 +18,13 @@ import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import pt.cadernetadigital.app.ui.theme.AmbarTexto
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -101,7 +107,7 @@ fun InstrutorApp(aoSair: () -> Unit) {
                 AlunosScreen(estado, aoAbrirAluno = { nav.navigate(RotasInstrutor.ficha(it)) })
             }
             composable(RotasInstrutor.DEFINICOES) {
-                DefinicoesScreen(nome = estado.instrutor?.nome ?: "", aoSair = aoSair)
+                DefinicoesScreen(estado = estado, aoMudarModo = instrutorVm::mudarModo, aoSair = aoSair)
             }
             composable(
                 RotasInstrutor.FICHA,
@@ -144,10 +150,14 @@ private fun AgendaProvisoria(nome: String?) {
 }
 
 @Composable
-private fun DefinicoesScreen(nome: String, aoSair: () -> Unit) {
+private fun DefinicoesScreen(estado: InstrutorEstado, aoMudarModo: (String) -> Unit, aoSair: () -> Unit) {
+    val nome = estado.instrutor?.nome ?: ""
     Column(Modifier.fillMaxSize()) {
         BarraTopo("Definições")
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Column(
+            Modifier.verticalScroll(rememberScrollState()).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
             Cartao(Modifier.fillMaxWidth()) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Avatar(nome)
@@ -158,15 +168,52 @@ private fun DefinicoesScreen(nome: String, aoSair: () -> Unit) {
                     }
                 }
             }
+
             Cartao(Modifier.fillMaxWidth()) {
                 Text("Gravação das aulas", style = MaterialTheme.typography.titleMedium)
                 Text(
-                    "Modo A (só online): grava direto no servidor. A troca para o modo B (offline-first) chega no próximo passo.",
-                    style = MaterialTheme.typography.bodyMedium,
+                    "Modo de demonstração para comparar as duas abordagens",
+                    style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                    listOf("A" to "A - Só online", "B" to "B - Offline-first").forEachIndexed { i, (modo, texto) ->
+                        SegmentedButton(
+                            selected = estado.modo == modo,
+                            onClick = { aoMudarModo(modo) },
+                            shape = SegmentedButtonDefaults.itemShape(i, 2),
+                        ) { Text(texto) }
+                    }
+                }
+                Text(
+                    if (estado.modo == "A") "Grava direto no Firestore. Sem rede, a gravação falha e aparece um aviso."
+                    else "Grava primeiro no telemóvel e envia para o Firestore quando houver rede, mesmo que a app seja fechada.",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                HorizontalDivider(color = Contorno)
+                Row {
+                    Text("Por sincronizar", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                    Text(
+                        if (estado.pendentes == 1) "1 aula" else "${estado.pendentes} aulas",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = if (estado.pendentes > 0) AmbarTexto else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
-            OutlinedButton(onClick = aoSair, modifier = Modifier.fillMaxWidth().height(50.dp)) {
+
+            // Sair apaga os dados do telemóvel. Com aulas pendentes, perdiam-se: por isso não deixa.
+            if (estado.pendentes > 0) {
+                Text(
+                    "Há aulas por sincronizar. Liga a internet e espera que sejam enviadas antes de terminar a sessão.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = AmbarTexto,
+                )
+            }
+            OutlinedButton(
+                onClick = aoSair,
+                enabled = estado.pendentes == 0,
+                modifier = Modifier.fillMaxWidth().height(50.dp),
+            ) {
                 Text("Terminar sessão")
             }
         }

@@ -6,13 +6,18 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreSettings
 import com.google.firebase.firestore.MemoryCacheSettings
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import pt.cadernetadigital.app.data.AulasFirestore
 import pt.cadernetadigital.app.data.AuthRepository
 import pt.cadernetadigital.app.data.LessonRepository
+import pt.cadernetadigital.app.data.OfflineLessonRepository
 import pt.cadernetadigital.app.data.OnlineLessonRepository
-import pt.cadernetadigital.app.data.Rede
 import pt.cadernetadigital.app.data.Preferencias
+import pt.cadernetadigital.app.data.Rede
 import pt.cadernetadigital.app.data.UserRepository
+import pt.cadernetadigital.app.data.local.AppDatabase
 import pt.cadernetadigital.app.model.Perfil
 import pt.cadernetadigital.app.model.Utilizador
 
@@ -38,14 +43,33 @@ class AppContainer(context: Context) {
         }
     }
 
+    private val db by lazy { AppDatabase.criar(appContext) }
+    val alunoDao by lazy { db.alunoDao() }
+    val aulaDao by lazy { db.aulaDao() }
+
     val preferencias by lazy { Preferencias(appContext) }
     val authRepository by lazy { AuthRepository(auth) }
     val userRepository by lazy { UserRepository(firestore, preferencias) }
     val rede by lazy { Rede(appContext) }
     val aulasFirestore by lazy { AulasFirestore(firestore) }
 
-    /** Abordagem usada para gravar as aulas. A abordagem B (offline-first) entra no passo seguinte. */
-    val lessonRepository: LessonRepository by lazy { OnlineLessonRepository(aulasFirestore, rede) }
+    private val online by lazy { OnlineLessonRepository(aulasFirestore, aulaDao, rede) }
+    private val offline by lazy { OfflineLessonRepository(appContext, aulaDao) }
+
+    private val _modoGravacao = MutableStateFlow(preferencias.modoGravacao)
+
+    /** "A" (só online) ou "B" (offline-first). Trocado nas definições, para comparar as duas abordagens. */
+    val modoGravacao: StateFlow<String> = _modoGravacao.asStateFlow()
+
+    fun mudarModoGravacao(modo: String) {
+        require(modo == "A" || modo == "B")
+        preferencias.modoGravacao = modo
+        _modoGravacao.value = modo
+    }
+
+    /** Repositório da abordagem escolhida neste momento. */
+    val lessonRepository: LessonRepository
+        get() = if (_modoGravacao.value == "A") online else offline
 
     /** Quem já tem sessão iniciada (guardado no telemóvel), ou null se tiver de fazer login. */
     fun utilizadorAtual(): Utilizador? {
@@ -56,6 +80,16 @@ class AppContainer(context: Context) {
 
     /** Perfil de quem já tem sessão iniciada, para abrir a app no ecrã certo. */
     fun perfilComSessao(): Perfil? = utilizadorAtual()?.perfil
+
+    /**
+     * Termina a sessão e apaga os dados guardados no telemóvel.
+     * Quem chama tem de garantir antes que não há aulas pendentes (ver Definições).
+     */
+    suspend fun terminarSessaoEApagarDados() {
+        terminarSessao()
+        alunoDao.apagarTudo()
+        aulaDao.apagarTudo()
+    }
 
     fun terminarSessao() {
         if (firebaseConfigurado) authRepository.sair()

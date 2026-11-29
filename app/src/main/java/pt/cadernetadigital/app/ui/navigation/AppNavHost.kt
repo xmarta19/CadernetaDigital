@@ -2,6 +2,8 @@ package pt.cadernetadigital.app.ui.navigation
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.navigation.NavHostController
@@ -35,9 +37,14 @@ fun AppNavHost(modifier: Modifier = Modifier) {
     // Se já houver sessão, a app abre logo no ecrã do perfil, mesmo sem rede.
     val inicio = remember { container.perfilComSessao()?.let(Rotas::doPerfil) ?: Rotas.LOGIN }
 
+    val escopo = rememberCoroutineScope()
+
+    // Termina a sessão e apaga os dados deste utilizador no telemóvel (privacidade).
     val sair: () -> Unit = {
-        container.terminarSessao()
-        navController.irPara(Rotas.LOGIN)
+        escopo.launch {
+            container.terminarSessaoEApagarDados()
+            navController.irPara(Rotas.LOGIN)
+        }
     }
 
     NavHost(navController = navController, startDestination = inicio, modifier = modifier) {

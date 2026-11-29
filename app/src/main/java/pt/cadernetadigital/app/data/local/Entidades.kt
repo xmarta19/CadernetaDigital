@@ -1,0 +1,82 @@
+package pt.cadernetadigital.app.data.local
+
+import androidx.room.Entity
+import androidx.room.Index
+import androidx.room.PrimaryKey
+import pt.cadernetadigital.app.model.Aula
+import pt.cadernetadigital.app.model.Perfil
+import pt.cadernetadigital.app.model.Utilizador
+
+/** Cópia local dos alunos do instrutor, para a lista abrir sem rede. */
+@Entity(tableName = "alunos", indices = [Index("instrutorId")])
+data class AlunoEntity(
+    @PrimaryKey val uid: String,
+    val nome: String,
+    val instrutorId: String,
+) {
+    fun paraModelo() = Utilizador(uid = uid, nome = nome, perfil = Perfil.ALUNO, instrutorId = instrutorId)
+}
+
+/**
+ * Aula guardada no telemóvel.
+ * - PENDENTE: gravada no modo B e ainda não chegou ao Firestore.
+ * - SINCRONIZADA: já está no Firestore (veio de lá ou o Worker enviou-a).
+ */
+@Entity(tableName = "aulas", indices = [Index("instrutorId"), Index("alunoId"), Index("estado")])
+data class AulaEntity(
+    @PrimaryKey val id: String,
+    val alunoId: String,
+    val instrutorId: String,
+    val data: Long,
+    val duracaoMin: Int,
+    /** Texto simples "1=4,6=3" (ver [avaliacoesParaTexto]). */
+    val avaliacoes: String,
+    val observacoes: String,
+    val criadoEm: Long,
+    val marcacaoId: String?,
+    val estado: String,
+) {
+    fun paraModelo() = Aula(
+        id = id,
+        alunoId = alunoId,
+        instrutorId = instrutorId,
+        data = data,
+        duracaoMin = duracaoMin,
+        avaliacoes = textoParaAvaliacoes(avaliacoes),
+        observacoes = observacoes,
+        criadoEm = criadoEm,
+        marcacaoId = marcacaoId,
+        pendente = estado == PENDENTE,
+    )
+
+    companion object {
+        const val PENDENTE = "PENDENTE"
+        const val SINCRONIZADA = "SINCRONIZADA"
+
+        fun deModelo(aula: Aula, estado: String) = AulaEntity(
+            id = aula.id,
+            alunoId = aula.alunoId,
+            instrutorId = aula.instrutorId,
+            data = aula.data,
+            duracaoMin = aula.duracaoMin,
+            avaliacoes = avaliacoesParaTexto(aula.avaliacoes),
+            observacoes = aula.observacoes,
+            criadoEm = aula.criadoEm,
+            marcacaoId = aula.marcacaoId,
+            estado = estado,
+        )
+    }
+}
+
+/** Mapa de notas para texto: {1=4, 6=3} -> "1=4,6=3". Sem biblioteca de JSON. */
+fun avaliacoesParaTexto(av: Map<Int, Int>): String =
+    av.toSortedMap().entries.joinToString(",") { "${it.key}=${it.value}" }
+
+/** Texto para mapa de notas. Partes mal formadas são ignoradas. */
+fun textoParaAvaliacoes(texto: String): Map<Int, Int> =
+    texto.split(",").mapNotNull { parte ->
+        val (k, v) = parte.split("=").takeIf { it.size == 2 } ?: return@mapNotNull null
+        val id = k.trim().toIntOrNull() ?: return@mapNotNull null
+        val nota = v.trim().toIntOrNull() ?: return@mapNotNull null
+        id to nota
+    }.toMap()

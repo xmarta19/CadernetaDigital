@@ -7,6 +7,7 @@ package pt.cadernetadigital.app.model
  * @param data início da aula em epoch millis.
  * @param avaliacoes mapa competenciaId -> nota de 1 a 5. Só tem as competências avaliadas nesta aula.
  * @param marcacaoId marcação de onde a aula veio, se foi registada a partir da agenda.
+ * @param pendente verdadeiro enquanto a aula só existe no telemóvel (modo B, à espera de rede).
  */
 data class Aula(
     val id: String,
@@ -18,4 +19,5 @@ data class Aula(
     val observacoes: String = "",
     val criadoEm: Long = data,
     val marcacaoId: String? = null,
+    val pendente: Boolean = false,
 )
