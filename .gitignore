@@ -1,0 +1,31 @@
+*.iml
+.gradle
+.kotlin
+/local.properties
+/.idea
+.DS_Store
+/build
+/captures
+.externalNativeBuild
+.cxx
+local.properties
+*.apk
+*.aab
+*.log
+
+# Firebase
+google-services.json
+web/js/firebase-config.js
+*firebase-adminsdk*.json
+.firebase/
+.firebaserc
+
+# Secrets
+.env
+.env.*
+!.env.example
+*.jks
+*.keystore
+keystore.properties
+*.pem
+*.p12
