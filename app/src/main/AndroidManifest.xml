@@ -5,10 +5,12 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
     <!-- Sem cópias de segurança automáticas: os dados dos alunos guardados no telemóvel
-         não devem ir para a cópia na nuvem de quem usa o telemóvel. -->
+         não devem ir para a cópia na nuvem de quem usa o telemóvel.
+         allowBackup é para Android 11 ou inferior, dataExtractionRules para Android 12 ou superior. -->
     <application
         android:name=".CadernetaApp"
         android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:roundIcon="@mipmap/ic_launcher_round"
