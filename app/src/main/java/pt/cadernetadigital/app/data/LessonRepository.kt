@@ -1,8 +1,8 @@
 package pt.cadernetadigital.app.data
 
-import kotlinx.coroutines.TimeoutCancellationException
-import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import pt.cadernetadigital.app.model.Aula
+import kotlin.time.Duration.Companion.seconds
 
 /** Não há internet: na abordagem A a aula não é gravada. */
 class SemRedeException : Exception("Sem internet")
@@ -25,7 +25,7 @@ interface LessonRepository {
  * O Firestore, mesmo sem cache em disco, guarda as escritas em memória e fica à espera da rede
  * sem dar erro. Para o instrutor ser avisado a sério:
  * 1. sem internet, falha logo;
- * 2. com rede fraca, desiste ao fim de [TIMEOUT_MS].
+ * 2. com rede fraca, desiste ao fim de 10 segundos.
  */
 class OnlineLessonRepository(
     private val aulas: AulasFirestore,
@@ -36,14 +36,10 @@ class OnlineLessonRepository(
 
     override suspend fun guardar(aula: Aula, aulasDoAluno: List<Aula>) {
         if (!rede.temInternet()) throw SemRedeException()
-        try {
-            withTimeout(TIMEOUT_MS) { aulas.gravar(aula, aulasDoAluno) }
-        } catch (e: TimeoutCancellationException) {
-            throw RedeFracaException()
-        }
+        withTimeoutOrNull(TIMEOUT) { aulas.gravar(aula, aulasDoAluno) } ?: throw RedeFracaException()
     }
 
     private companion object {
-        const val TIMEOUT_MS = 10_000L
+        val TIMEOUT = 10.seconds
     }
 }
