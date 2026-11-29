@@ -1,0 +1,54 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function autenticado() {
+      return request.auth != null;
+    }
+
+    // Email da conta em minúsculas. Só conta se estiver verificado (as contas Google estão).
+    // Sem isto, qualquer pessoa podia criar uma conta com o email de outra e usar o convite dela.
+    function emailVerificado() {
+      return autenticado()
+        && request.auth.token.email != null
+        && request.auth.token.email_verified == true;
+    }
+
+    function meuEmail() {
+      return request.auth.token.email.lower();
+    }
+
+    function meuConvite() {
+      return get(/databases/$(database)/documents/convites/$(meuEmail())).data;
+    }
+
+    // Perfis
+    match /users/{uid} {
+      // Cada utilizador só lê o seu próprio documento.
+      allow read: if autenticado() && request.auth.uid == uid;
+
+      // No primeiro login com Google, o utilizador cria o seu perfil a partir do convite.
+      // Tem de ser exatamente igual ao convite: ninguém escolhe o próprio perfil.
+      allow create: if emailVerificado()
+        && request.auth.uid == uid
+        && exists(/databases/$(database)/documents/convites/$(meuEmail()))
+        && request.resource.data.keys().hasOnly(['nome', 'role', 'email', 'instrutorId'])
+        && request.resource.data.nome == meuConvite().nome
+        && request.resource.data.role == meuConvite().role
+        && request.resource.data.email == meuEmail()
+        && request.resource.data.get('instrutorId', null) == meuConvite().get('instrutorId', null);
+
+      // Não há update nem delete pela app.
+    }
+
+    // Convites da escola (documento com o ID igual ao email em minúsculas).
+    // Cada pessoa só lê o seu convite. Os convites são criados na consola ou, mais tarde, pela secretaria.
+    match /convites/{email} {
+      allow read: if emailVerificado() && meuEmail() == email;
+    }
+
+    // As regras das aulas e das marcações entram nos próximos passos.
+    // Tudo o que não está acima é recusado.
+  }
+}

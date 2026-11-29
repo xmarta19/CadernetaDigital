@@ -1,43 +1,61 @@
 package pt.cadernetadigital.app.ui.navigation
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalContext
+import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import pt.cadernetadigital.app.CadernetaApp
+import pt.cadernetadigital.app.model.Perfil
+import pt.cadernetadigital.app.ui.componentes.EcraEmConstrucao
+import pt.cadernetadigital.app.ui.login.LoginScreen
 
 /** Nomes das rotas da app. */
 object Rotas {
     const val LOGIN = "login"
+    const val INSTRUTOR = "instrutor"
+    const val ALUNO = "aluno"
+
+    fun doPerfil(perfil: Perfil): String = when (perfil) {
+        Perfil.INSTRUTOR -> INSTRUTOR
+        Perfil.ALUNO -> ALUNO
+        Perfil.SECRETARIA, Perfil.ADMIN -> LOGIN // estes perfis usam o painel web
+    }
 }
 
 @Composable
 fun AppNavHost(modifier: Modifier = Modifier) {
+    val container = (LocalContext.current.applicationContext as CadernetaApp).container
     val navController = rememberNavController()
-    NavHost(navController = navController, startDestination = Rotas.LOGIN, modifier = modifier) {
-        composable(Rotas.LOGIN) { EcraProvisorio() }
+
+    // Se já houver sessão, a app abre logo no ecrã do perfil, mesmo sem rede.
+    val inicio = remember { container.perfilComSessao()?.let(Rotas::doPerfil) ?: Rotas.LOGIN }
+
+    val sair: () -> Unit = {
+        container.terminarSessao()
+        navController.irPara(Rotas.LOGIN)
+    }
+
+    NavHost(navController = navController, startDestination = inicio, modifier = modifier) {
+        composable(Rotas.LOGIN) {
+            LoginScreen(aoEntrar = { perfil -> navController.irPara(Rotas.doPerfil(perfil)) })
+        }
+        composable(Rotas.INSTRUTOR) {
+            EcraEmConstrucao("Agenda do instrutor", container.utilizadorAtual()?.nome, sair)
+        }
+        composable(Rotas.ALUNO) {
+            EcraEmConstrucao("O meu progresso", container.utilizadorAtual()?.nome, sair)
+        }
     }
 }
 
-// Substituído pelo ecrã de login no passo 3.
-@Composable
-private fun EcraProvisorio() {
-    Column(
-        modifier = Modifier.fillMaxSize().padding(24.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Text("Caderneta Digital", style = MaterialTheme.typography.headlineLarge)
-        Text(
-            "Base do projeto pronta.",
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+/** Navega e limpa o histórico, para o botão "voltar" não regressar ao login (ou ao ecrã anterior ao sair). */
+private fun NavHostController.irPara(rota: String) {
+    navigate(rota) {
+        popUpTo(graph.id) { inclusive = true }
+        launchSingleTop = true
     }
 }
