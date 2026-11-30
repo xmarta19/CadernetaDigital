@@ -66,9 +66,32 @@ service cloud.firestore {
         && request.resource.data.get('instrutorId', null) == meuConvite().get('instrutorId', null);
     }
 
-    // Convites da escola (ID do documento = email em minúsculas). Cada pessoa só lê o seu.
+    // Convites da escola (ID do documento = email em minúsculas).
+    function conviteValido(d, email) {
+      return email == email.lower()
+        && email.matches('^[^@ ]+@[^@ ]+[.][^@ ]+$')
+        && d.keys().hasOnly(['nome', 'role', 'instrutorId', 'criadoPor', 'criadoEm'])
+        && d.nome is string && d.nome.size() >= 2 && d.nome.size() <= 80
+        && d.role in ['aluno', 'instrutor', 'secretaria', 'admin']
+        && d.criadoPor == request.auth.uid
+        && d.criadoEm is int
+        // Um aluno tem sempre um instrutor que existe. Os outros perfis não têm.
+        && (d.role == 'aluno'
+              ? (d.instrutorId is string && utilizador(d.instrutorId).role == 'instrutor')
+              : !('instrutorId' in d));
+    }
+
     match /convites/{email} {
-      allow read: if emailVerificado() && meuEmail() == email;
+      // Cada pessoa lê o seu convite. A secretaria e o admin leem todos.
+      allow read: if (emailVerificado() && meuEmail() == email) || gestao();
+
+      // A secretaria convida alunos e instrutores. Só o admin convida secretarias e admins.
+      allow create: if gestao()
+        && conviteValido(request.resource.data, email)
+        && (temPerfil('admin') || request.resource.data.role in ['aluno', 'instrutor']);
+
+      allow delete: if gestao()
+        && (temPerfil('admin') || resource.data.role in ['aluno', 'instrutor']);
     }
 
     // Aulas
