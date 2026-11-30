@@ -31,6 +31,29 @@ abstract class AlunoDao {
 }
 
 @Dao
+abstract class MarcacaoDao {
+
+    @Query("SELECT * FROM marcacoes WHERE instrutorId = :instrutorId ORDER BY inicio")
+    abstract fun observarDoInstrutor(instrutorId: String): Flow<List<MarcacaoEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    protected abstract suspend fun inserir(marcacoes: List<MarcacaoEntity>)
+
+    @Query("DELETE FROM marcacoes WHERE instrutorId = :instrutorId")
+    protected abstract suspend fun apagarDoInstrutor(instrutorId: String)
+
+    /** Põe no telemóvel as marcações que vieram do Firestore. */
+    @Transaction
+    open suspend fun substituirDoInstrutor(instrutorId: String, marcacoes: List<MarcacaoEntity>) {
+        apagarDoInstrutor(instrutorId)
+        inserir(marcacoes)
+    }
+
+    @Query("DELETE FROM marcacoes")
+    abstract suspend fun apagarTudo()
+}
+
+@Dao
 abstract class AulaDao {
 
     @Query("SELECT * FROM aulas WHERE instrutorId = :instrutorId ORDER BY data")

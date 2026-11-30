@@ -1,0 +1,148 @@
+package pt.cadernetadigital.app.ui.aluno
+
+import android.util.Log
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import com.google.firebase.firestore.FirebaseFirestoreException
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+import pt.cadernetadigital.app.AppContainer
+import pt.cadernetadigital.app.CadernetaApp
+import pt.cadernetadigital.app.data.HorarioOcupadoException
+import pt.cadernetadigital.app.model.Aula
+import pt.cadernetadigital.app.model.EstadoMarcacao
+import pt.cadernetadigital.app.model.Marcacao
+import pt.cadernetadigital.app.model.Prontidao
+import pt.cadernetadigital.app.model.Utilizador
+import pt.cadernetadigital.app.model.avaliarProntidao
+import kotlin.time.Duration.Companion.seconds
+
+data class AlunoEstado(
+    val aluno: Utilizador? = null,
+    val aCarregar: Boolean = true,
+    /** Aulas do aluno, da mais antiga para a mais recente. */
+    val aulas: List<Aula> = emptyList(),
+    val prontidao: Prontidao = avaliarProntidao(emptyList()),
+    /** Marcações e pedidos do aluno. */
+    val marcacoes: List<Marcacao> = emptyList(),
+    /** Blocos ocupados na agenda do instrutor (sem saber de quem são). */
+    val ocupados: Set<Long> = emptySet(),
+    val erro: String? = null,
+    val mensagem: String? = null,
+) {
+    /** Próxima aula marcada (já aceite), se houver. */
+    val proximaAula: Marcacao?
+        get() = marcacoes.firstOrNull { it.estado == EstadoMarcacao.MARCADA && it.inicio > System.currentTimeMillis() }
+
+    /** Pedidos à espera de resposta. */
+    val pedidos: List<Marcacao>
+        get() = marcacoes.filter { it.estado == EstadoMarcacao.PEDIDA && it.inicio > System.currentTimeMillis() }
+}
+
+/** Dados dos ecrãs do aluno: aulas, "pronto para exame", marcações e horários livres. */
+class AlunoViewModel(private val container: AppContainer) : ViewModel() {
+
+    private val aluno = container.utilizadorAtual()
+    private val mensagem = MutableStateFlow<String?>(null)
+
+    val estado: StateFlow<AlunoEstado> = run {
+        val uid = aluno?.uid
+        val instrutorId = aluno?.instrutorId
+        val aulas = uid?.let { container.aulasFirestore.aulasDoAluno(it) } ?: flowOf(emptyList())
+        // As marcações não impedem o resto do ecrã: se falharem, ficam vazias.
+        val marcacoes = (uid?.let { container.marcacoesFirestore.doAluno(it) } ?: flowOf(emptyList()))
+            .catch { e -> Log.w("Aluno", "Marcações", e); emit(emptyList()) }
+            .onStart { emit(emptyList()) }
+        val ocupados = (instrutorId?.let { container.marcacoesFirestore.ocupadosDoInstrutor(it) } ?: flowOf(emptySet()))
+            .catch { e -> Log.w("Aluno", "Ocupação", e); emit(emptySet()) }
+            .onStart { emit(emptySet()) }
+
+        val principal = aulas
+            .map { lista -> AlunoEstado(aluno, aCarregar = false, aulas = lista, prontidao = avaliarProntidao(lista)) }
+            .catch { e ->
+                Log.w("Aluno", "Não foi possível ler as aulas", e)
+                val texto = if (e is FirebaseFirestoreException &&
+                    e.code == FirebaseFirestoreException.Code.PERMISSION_DENIED
+                ) "Sem permissão para ler as tuas aulas."
+                else "Sem ligação. Liga a internet para veres as tuas aulas."
+                emit(AlunoEstado(aluno, aCarregar = false, erro = texto))
+            }
+
+        combine(principal, marcacoes, ocupados, mensagem) { base, m, o, texto ->
+            base.copy(marcacoes = m, ocupados = o, mensagem = texto)
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AlunoEstado(aluno))
+    }
+
+    fun limparMensagem() {
+        mensagem.value = null
+    }
+
+    /** Pede uma aula num bloco livre do seu instrutor. Fica PEDIDA até ser aceite. */
+    fun pedir(inicio: Long, depois: (Boolean) -> Unit) {
+        val a = aluno ?: return
+        val instrutorId = a.instrutorId ?: run {
+            mensagem.value = "Ainda não tens instrutor. Fala com a escola."
+            depois(false)
+            return
+        }
+        acaoComRede("Pedido enviado. O instrutor ou a secretaria vão confirmar.", depois) {
+            container.marcacoesFirestore.criar(
+                Marcacao(
+                    alunoId = a.uid,
+                    instrutorId = instrutorId,
+                    inicio = inicio,
+                    estado = EstadoMarcacao.PEDIDA,
+                    criadaPor = a.uid,
+                    criadoEm = System.currentTimeMillis(),
+                ),
+            )
+        }
+    }
+
+    fun cancelarPedido(m: Marcacao) =
+        acaoComRede("Pedido cancelado", {}) { container.marcacoesFirestore.apagar(m.id) }
+
+    private fun acaoComRede(sucesso: String, depois: (Boolean) -> Unit, acao: suspend () -> Unit) {
+        if (!container.rede.temInternet()) {
+            mensagem.value = "Sem internet. Tenta outra vez quando tiveres rede."
+            depois(false)
+            return
+        }
+        viewModelScope.launch {
+            val ok = try {
+                withTimeoutOrNull(10.seconds) { acao() } != null
+            } catch (e: Exception) {
+                Log.w("Aluno", "Ação falhou", e)
+                if (generateSequence<Throwable>(e) { it.cause }.any { it is HorarioOcupadoException }) {
+                    mensagem.value = "Esse horário acabou de ficar ocupado. Escolhe outro."
+                    depois(false)
+                    return@launch
+                }
+                false
+            }
+            mensagem.value = if (ok) sucesso else "Não foi possível concluir. Tenta outra vez."
+            depois(ok)
+        }
+    }
+
+    companion object {
+        val Factory = viewModelFactory {
+            initializer {
+                val app = this[APPLICATION_KEY] as CadernetaApp
+                AlunoViewModel(app.container)
+            }
+        }
+    }
+}

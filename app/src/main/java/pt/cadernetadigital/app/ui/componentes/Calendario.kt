@@ -1,0 +1,136 @@
+package pt.cadernetadigital.app.ui.componentes
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.graphics.Color
+import pt.cadernetadigital.app.ui.theme.Ambar
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.unit.dp
+import pt.cadernetadigital.app.ui.theme.Contorno
+import pt.cadernetadigital.app.ui.theme.ContornoForte
+import java.time.LocalDate
+
+private val DIAS_SEMANA = listOf("Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom")
+private val MESES = listOf("jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez")
+
+fun nomeDia(dia: LocalDate) = DIAS_SEMANA[dia.dayOfWeek.value - 1]
+
+/** "Seg, 30 nov" */
+fun diaCurto(dia: LocalDate) = "${nomeDia(dia)}, ${dia.dayOfMonth} ${MESES[dia.monthValue - 1]}"
+
+/**
+ * Faixa de dias (Seg 30, Ter 1...) em que só um fica escolhido.
+ * Os dias em [comAviso] levam um ponto âmbar (por exemplo, dias com pedidos por responder).
+ */
+@Composable
+fun FaixaDias(
+    dias: List<LocalDate>,
+    escolhido: LocalDate,
+    aoEscolher: (LocalDate) -> Unit,
+    comAviso: Set<LocalDate> = emptySet(),
+) {
+    Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        dias.forEach { dia ->
+            val sel = dia == escolhido
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+                modifier = Modifier
+                    .weight(1f)
+                    .height(64.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(if (sel) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.surface)
+                    .border(1.dp, if (sel) MaterialTheme.colorScheme.onSurface else Contorno, RoundedCornerShape(16.dp))
+                    .selectable(selected = sel, role = Role.Tab, onClick = { aoEscolher(dia) })
+                    .semantics {
+                        contentDescription = diaCurto(dia) + if (dia in comAviso) ", tem pedidos por responder" else ""
+                    },
+            ) {
+                val cor = if (sel) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.onSurface
+                Text(nomeDia(dia), style = MaterialTheme.typography.labelSmall, color = cor)
+                Text("${dia.dayOfMonth}", style = MaterialTheme.typography.titleMedium, color = cor)
+                Box(
+                    Modifier
+                        .size(6.dp)
+                        .clip(CircleShape)
+                        .background(if (dia in comAviso) Ambar else Color.Transparent),
+                )
+            }
+        }
+    }
+}
+
+/** Um bloco de hora para escolher (livre, ocupado ou escolhido). */
+data class Bloco(val inicio: Long, val hora: String, val ocupado: Boolean)
+
+/** Grelha de blocos de 1 hora. Os ocupados aparecem riscados e não se podem escolher. */
+@Composable
+fun GrelhaBlocos(blocos: List<Bloco>, escolhido: Long?, aoEscolher: (Long) -> Unit, colunas: Int = 3) {
+    Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        blocos.chunked(colunas).forEach { linha ->
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                linha.forEach { b ->
+                    val sel = b.inicio == escolhido
+                    val forma = RoundedCornerShape(14.dp)
+                    val fundo = when {
+                        b.ocupado -> MaterialTheme.colorScheme.surfaceVariant
+                        sel -> MaterialTheme.colorScheme.primary
+                        else -> MaterialTheme.colorScheme.surface
+                    }
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 56.dp)
+                            .clip(forma)
+                            .background(fundo)
+                            .border(1.dp, if (sel) MaterialTheme.colorScheme.primary else if (b.ocupado) fundo else ContornoForte, forma)
+                            .selectable(
+                                selected = sel,
+                                enabled = !b.ocupado,
+                                role = Role.RadioButton,
+                                onClick = { aoEscolher(b.inicio) },
+                            )
+                            .semantics { contentDescription = "${b.hora}, " + if (b.ocupado) "ocupado" else "livre" },
+                    ) {
+                        val cor = when {
+                            b.ocupado -> MaterialTheme.colorScheme.onSurfaceVariant
+                            sel -> MaterialTheme.colorScheme.onPrimary
+                            else -> MaterialTheme.colorScheme.onSurface
+                        }
+                        Text(
+                            b.hora,
+                            style = MaterialTheme.typography.titleSmall,
+                            color = cor,
+                            textDecoration = if (b.ocupado) TextDecoration.LineThrough else null,
+                        )
+                        Text(if (b.ocupado) "Ocupado" else "Livre", style = MaterialTheme.typography.labelSmall, color = cor)
+                    }
+                }
+                repeat(colunas - linha.size) { androidx.compose.foundation.layout.Spacer(Modifier.weight(1f)) }
+            }
+        }
+    }
+}

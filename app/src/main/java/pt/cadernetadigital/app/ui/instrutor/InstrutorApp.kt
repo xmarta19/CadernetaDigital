@@ -1,6 +1,22 @@
 package pt.cadernetadigital.app.ui.instrutor
 
 import androidx.annotation.DrawableRes
+import android.widget.Toast
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import pt.cadernetadigital.app.ui.theme.Ambar
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import pt.cadernetadigital.app.model.EstadoMarcacao
+import pt.cadernetadigital.app.model.Marcacao
+import pt.cadernetadigital.app.ui.dataEHora
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -51,10 +67,14 @@ private object RotasInstrutor {
     const val ALUNOS = "alunos"
     const val DEFINICOES = "definicoes"
     const val FICHA = "ficha/{alunoId}"
-    const val REGISTAR = "registar/{alunoId}"
+    const val REGISTAR = "registar/{alunoId}?marcacao={marcacao}&inicio={inicio}"
+    const val MARCAR = "marcar?aluno={aluno}&inicio={inicio}"
 
     fun ficha(alunoId: String) = "ficha/$alunoId"
-    fun registar(alunoId: String) = "registar/$alunoId"
+    fun registar(alunoId: String, marcacao: Marcacao? = null) =
+        if (marcacao == null) "registar/$alunoId" else "registar/$alunoId?marcacao=${marcacao.id}&inicio=${marcacao.inicio}"
+    fun marcar(alunoId: String? = null, inicio: Long? = null) =
+        "marcar?aluno=${alunoId.orEmpty()}&inicio=${inicio ?: 0L}"
 }
 
 private data class Separador(val rota: String, val nome: String, @DrawableRes val icone: Int)
@@ -74,6 +94,31 @@ fun InstrutorApp(aoSair: () -> Unit) {
     val atual by nav.currentBackStackEntryAsState()
     val rotaAtual = atual?.destination?.route
     val mostrarBarra = SEPARADORES.any { it.rota == rotaAtual }
+    val contexto = LocalContext.current
+    var porCancelar by remember { mutableStateOf<Marcacao?>(null) }
+
+    // Mensagens curtas depois das ações na agenda ("Aula marcada", "Sem internet"...).
+    LaunchedEffect(estado.mensagem) {
+        estado.mensagem?.let {
+            Toast.makeText(contexto, it, Toast.LENGTH_SHORT).show()
+            instrutorVm.limparMensagem()
+        }
+    }
+
+    porCancelar?.let { m ->
+        val pedido = m.estado == EstadoMarcacao.PEDIDA
+        AlertDialog(
+            onDismissRequest = { porCancelar = null },
+            title = { Text(if (pedido) "Recusar o pedido?" else "Cancelar a marcação?") },
+            text = { Text("${estado.nomeDoAluno(m.alunoId)} - ${dataEHora(m.inicio)}. O horário fica livre.") },
+            confirmButton = {
+                TextButton(onClick = { instrutorVm.cancelar(m); porCancelar = null }) {
+                    Text(if (pedido) "Recusar" else "Cancelar marcação", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = { TextButton(onClick = { porCancelar = null }) { Text("Voltar") } },
+        )
+    }
 
     Scaffold(
         contentWindowInsets = WindowInsets(0),
@@ -92,7 +137,22 @@ fun InstrutorApp(aoSair: () -> Unit) {
                                         restoreState = true
                                     }
                                 },
-                                icon = { Icon(painterResource(s.icone), contentDescription = null) },
+                                icon = {
+                                    val pedidos = estado.pedidosPorResponder.size
+                                    if (s.rota == RotasInstrutor.AGENDA && pedidos > 0) {
+                                        // Número de pedidos por responder, visível em qualquer separador.
+                                        BadgedBox(
+                                            badge = { Badge(containerColor = Ambar) { Text("$pedidos") } },
+                                            modifier = Modifier.semantics {
+                                                contentDescription = "$pedidos pedidos por responder"
+                                            },
+                                        ) {
+                                            Icon(painterResource(s.icone), contentDescription = null)
+                                        }
+                                    } else {
+                                        Icon(painterResource(s.icone), contentDescription = null)
+                                    }
+                                },
                                 label = { Text(s.nome) },
                             )
                         }
@@ -101,8 +161,32 @@ fun InstrutorApp(aoSair: () -> Unit) {
             }
         },
     ) { padding ->
-        NavHost(nav, startDestination = RotasInstrutor.ALUNOS, modifier = Modifier.padding(padding)) {
-            composable(RotasInstrutor.AGENDA) { AgendaProvisoria(estado.instrutor?.nome) }
+        NavHost(nav, startDestination = RotasInstrutor.AGENDA, modifier = Modifier.padding(padding)) {
+            composable(RotasInstrutor.AGENDA) {
+                AgendaScreen(
+                    estado,
+                    aoMarcar = { inicio -> nav.navigate(RotasInstrutor.marcar(inicio = inicio)) },
+                    aoAbrirFicha = { nav.navigate(RotasInstrutor.ficha(it)) },
+                    aoRegistar = { m -> nav.navigate(RotasInstrutor.registar(m.alunoId, m)) },
+                    aoAceitar = instrutorVm::aceitar,
+                    aoCancelar = { porCancelar = it },
+                )
+            }
+            composable(
+                RotasInstrutor.MARCAR,
+                arguments = listOf(
+                    navArgument("aluno") { type = NavType.StringType; defaultValue = "" },
+                    navArgument("inicio") { type = NavType.LongType; defaultValue = 0L },
+                ),
+            ) { entrada ->
+                MarcarAulaScreen(
+                    estado,
+                    alunoInicial = entrada.arguments?.getString("aluno")?.takeIf { it.isNotBlank() },
+                    inicioInicial = entrada.arguments?.getLong("inicio")?.takeIf { it > 0 },
+                    aoMarcar = instrutorVm::marcar,
+                    aoVoltar = { nav.popBackStack() },
+                )
+            }
             composable(RotasInstrutor.ALUNOS) {
                 AlunosScreen(estado, aoAbrirAluno = { nav.navigate(RotasInstrutor.ficha(it)) })
             }
@@ -118,34 +202,27 @@ fun InstrutorApp(aoSair: () -> Unit) {
                     item = estado.aluno(alunoId),
                     aoVoltar = { nav.popBackStack() },
                     aoRegistar = { nav.navigate(RotasInstrutor.registar(alunoId)) },
+                    aoMarcar = { nav.navigate(RotasInstrutor.marcar(alunoId = alunoId)) },
                 )
             }
             composable(
                 RotasInstrutor.REGISTAR,
-                arguments = listOf(navArgument("alunoId") { type = NavType.StringType }),
+                arguments = listOf(
+                    navArgument("alunoId") { type = NavType.StringType },
+                    navArgument("marcacao") { type = NavType.StringType; defaultValue = "" },
+                    navArgument("inicio") { type = NavType.LongType; defaultValue = 0L },
+                ),
             ) { entrada ->
                 val alunoId = entrada.arguments?.getString("alunoId").orEmpty()
                 RegistarAulaScreen(
                     item = estado.aluno(alunoId),
+                    ocupados = estado.ocupados,
                     aoVoltar = { nav.popBackStack() },
                     aoGuardar = { nav.popBackStack() },
+                    aoMarcarProxima = { inicio -> instrutorVm.marcar(alunoId, inicio) },
                 )
             }
         }
-    }
-}
-
-// Substituída pela agenda verdadeira no passo das marcações.
-@Composable
-private fun AgendaProvisoria(nome: String?) {
-    Column(Modifier.fillMaxSize()) {
-        BarraTopo(if (nome.isNullOrBlank()) "Agenda" else "Olá, ${nome.substringBefore(' ')}")
-        Text(
-            "A agenda aparece aqui quando as marcações estiverem prontas. Para já, regista as aulas a partir do separador Alunos.",
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(20.dp),
-        )
     }
 }
 

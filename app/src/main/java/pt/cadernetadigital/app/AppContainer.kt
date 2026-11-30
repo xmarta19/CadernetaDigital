@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import pt.cadernetadigital.app.data.AulasFirestore
 import pt.cadernetadigital.app.data.AuthRepository
 import pt.cadernetadigital.app.data.LessonRepository
+import pt.cadernetadigital.app.data.MarcacoesFirestore
 import pt.cadernetadigital.app.data.OfflineLessonRepository
 import pt.cadernetadigital.app.data.OnlineLessonRepository
 import pt.cadernetadigital.app.data.Preferencias
@@ -46,12 +47,14 @@ class AppContainer(context: Context) {
     private val db by lazy { AppDatabase.criar(appContext) }
     val alunoDao by lazy { db.alunoDao() }
     val aulaDao by lazy { db.aulaDao() }
+    val marcacaoDao by lazy { db.marcacaoDao() }
 
     val preferencias by lazy { Preferencias(appContext) }
     val authRepository by lazy { AuthRepository(auth) }
     val userRepository by lazy { UserRepository(firestore, preferencias) }
     val rede by lazy { Rede(appContext) }
     val aulasFirestore by lazy { AulasFirestore(firestore) }
+    val marcacoesFirestore by lazy { MarcacoesFirestore(firestore) }
 
     private val online by lazy { OnlineLessonRepository(aulasFirestore, aulaDao, rede) }
     private val offline by lazy { OfflineLessonRepository(appContext, aulaDao) }
@@ -89,6 +92,7 @@ class AppContainer(context: Context) {
         terminarSessao()
         alunoDao.apagarTudo()
         aulaDao.apagarTudo()
+        marcacaoDao.apagarTudo()
     }
 
     fun terminarSessao() {

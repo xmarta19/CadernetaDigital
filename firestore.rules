@@ -182,7 +182,104 @@ service cloud.firestore {
         && estatisticasCertas(resource.data, request.resource.data);
     }
 
-    // As regras das marcações entram no passo das marcações.
+    // Marcações
+
+    function eu() {
+      return request.auth.uid;
+    }
+
+    // O ID é sempre instrutorId_inicio. Duas marcações no mesmo bloco têm o mesmo ID,
+    // e como só se pode criar se não existir, nunca há marcações sobrepostas.
+    function marcacaoValida(d, id) {
+      return d.keys().hasOnly(['alunoId', 'instrutorId', 'inicio', 'duracaoMin', 'estado',
+                               'criadaPor', 'criadoEm', 'lessonId'])
+        && id == d.instrutorId + '_' + string(d.inicio)
+        && d.inicio is int
+        && d.inicio > request.time.toMillis()
+        && d.duracaoMin == 60
+        && d.criadaPor == eu()
+        && d.criadoEm is int
+        && existsAfter(caminho('ocupacao', id));
+    }
+
+    function alunoDe(alunoId, instrutorId) {
+      return utilizador(alunoId).get('instrutorId', null) == instrutorId;
+    }
+
+    function soMuda(campos) {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(campos);
+    }
+
+    match /marcacoes/{id} {
+      // O instrutor e o aluno da marcação, e a secretaria e o admin.
+      allow read: if autenticado() && (
+        resource.data.instrutorId == eu()
+        || resource.data.alunoId == eu()
+        || gestao()
+      );
+
+      allow create: if autenticado() && marcacaoValida(request.resource.data, id) && (
+        // O instrutor marca na sua agenda, para um aluno seu.
+        (temPerfil('instrutor')
+          && request.resource.data.instrutorId == eu()
+          && request.resource.data.estado == 'MARCADA'
+          && alunoDe(request.resource.data.alunoId, eu()))
+        // O aluno pede uma aula ao seu instrutor.
+        || (temPerfil('aluno')
+          && request.resource.data.alunoId == eu()
+          && request.resource.data.estado == 'PEDIDA'
+          && alunoDe(eu(), request.resource.data.instrutorId))
+        // A secretaria e o admin marcam para qualquer aluno com o seu instrutor.
+        || (gestao()
+          && request.resource.data.estado == 'MARCADA'
+          && alunoDe(request.resource.data.alunoId, request.resource.data.instrutorId))
+      );
+
+      allow update: if autenticado() && (
+        // Aceitar um pedido: o instrutor dessa agenda, a secretaria ou o admin.
+        (resource.data.estado == 'PEDIDA'
+          && request.resource.data.estado == 'MARCADA'
+          && soMuda(['estado'])
+          && (resource.data.instrutorId == eu() || gestao()))
+        // Registar a aula: só o instrutor, junto com a aula nova.
+        || (resource.data.estado == 'MARCADA'
+          && resource.data.instrutorId == eu()
+          && request.resource.data.estado == 'REALIZADA'
+          && soMuda(['estado', 'lessonId'])
+          && existsAfter(caminho('lessons', request.resource.data.lessonId)))
+      );
+
+      // Cancelar ou recusar (aulas já realizadas não se apagam).
+      allow delete: if autenticado() && resource.data.estado != 'REALIZADA' && (
+        resource.data.instrutorId == eu()
+        || gestao()
+        || (resource.data.alunoId == eu() && resource.data.estado == 'PEDIDA')
+      );
+    }
+
+    // Ocupação dos blocos: só instrutor e hora, sem o aluno.
+    // É o que o aluno lê para ver os horários livres do seu instrutor.
+    match /ocupacao/{id} {
+      allow read: if autenticado() && (
+        resource == null
+        || resource.data.instrutorId == eu()
+        || resource.data.instrutorId == utilizador(eu()).get('instrutorId', null)
+        || gestao()
+      );
+
+      // Criada e apagada sempre junto com a marcação do mesmo ID.
+      allow create: if autenticado()
+        && !exists(caminho('marcacoes', id))
+        && existsAfter(caminho('marcacoes', id))
+        && request.resource.data.keys().hasOnly(['instrutorId', 'inicio'])
+        && request.resource.data.instrutorId == getAfter(caminho('marcacoes', id)).data.instrutorId
+        && request.resource.data.inicio == getAfter(caminho('marcacoes', id)).data.inicio;
+
+      allow delete: if autenticado()
+        && exists(caminho('marcacoes', id))
+        && !existsAfter(caminho('marcacoes', id));
+    }
+
     // Tudo o que não está acima é recusado.
   }
 }

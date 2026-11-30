@@ -12,7 +12,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import pt.cadernetadigital.app.CadernetaApp
 import pt.cadernetadigital.app.model.Perfil
-import pt.cadernetadigital.app.ui.componentes.EcraEmConstrucao
+import pt.cadernetadigital.app.ui.aluno.AlunoApp
 import pt.cadernetadigital.app.ui.instrutor.InstrutorApp
 import pt.cadernetadigital.app.ui.login.LoginScreen
 
@@ -55,7 +55,7 @@ fun AppNavHost(modifier: Modifier = Modifier) {
             InstrutorApp(aoSair = sair)
         }
         composable(Rotas.ALUNO) {
-            EcraEmConstrucao("O meu progresso", container.utilizadorAtual()?.nome, sair)
+            AlunoApp(aoSair = sair)
         }
     }
 }

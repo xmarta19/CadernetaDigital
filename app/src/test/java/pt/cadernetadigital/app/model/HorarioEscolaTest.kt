@@ -66,6 +66,24 @@ class HorarioEscolaTest {
     }
 
     @Test
+    fun proximosDiasAbertos_saltaODomingo() {
+        val dias = HorarioEscola.proximosDiasAbertos(sabado, 3)
+
+        assertEquals(listOf(sabado, LocalDate.of(2026, 12, 7), LocalDate.of(2026, 12, 8)), dias)
+    }
+
+    @Test
+    fun proximosBlocosLivres_saltaOcupadosEPassaParaODiaSeguinte() {
+        // Sábado às 11:30: só resta o bloco das 12h, que está ocupado. Domingo está fechado.
+        val agora = HorarioEscola.inicioDoBloco(sabado, 11) + 30 * 60_000
+        val ocupados = setOf(HorarioEscola.inicioDoBloco(sabado, 12), HorarioEscola.inicioDoBloco(LocalDate.of(2026, 12, 7), 9))
+        val livres = HorarioEscola.proximosBlocosLivres(agora, ocupados, quantos = 2)
+
+        val segunda = LocalDate.of(2026, 12, 7)
+        assertEquals(listOf(HorarioEscola.inicioDoBloco(segunda, 10), HorarioEscola.inicioDoBloco(segunda, 11)), livres)
+    }
+
+    @Test
     fun idMarcacao_mesmoBlocoMesmoId_outroInstrutorOutroId() {
         val inicio = HorarioEscola.inicioDoBloco(segunda, 10)
 

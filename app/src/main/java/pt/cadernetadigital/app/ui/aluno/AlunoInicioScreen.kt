@@ -1,0 +1,221 @@
+package pt.cadernetadigital.app.ui.aluno
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import pt.cadernetadigital.app.R
+import pt.cadernetadigital.app.model.Competencias
+import pt.cadernetadigital.app.ui.componentes.Avatar
+import pt.cadernetadigital.app.ui.componentes.CaixaErro
+import pt.cadernetadigital.app.ui.componentes.Cartao
+import pt.cadernetadigital.app.ui.componentes.Chip
+import pt.cadernetadigital.app.ui.dataCurta
+import pt.cadernetadigital.app.ui.dataEHora
+import pt.cadernetadigital.app.ui.theme.AmbarClaro
+import pt.cadernetadigital.app.ui.theme.AmbarTexto
+import pt.cadernetadigital.app.ui.theme.Contorno
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.material3.Surface
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun AlunoInicioScreen(
+    estado: AlunoEstado,
+    aoAbrirProgresso: () -> Unit,
+    aoAbrirPerfil: () -> Unit,
+    aoAbrirAgenda: () -> Unit,
+) {
+    val nome = estado.aluno?.nome.orEmpty()
+    val p = estado.prontidao
+
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        Row(
+            Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 20.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    dataCurta(System.currentTimeMillis()),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text("Olá, ${nome.substringBefore(' ')}", style = MaterialTheme.typography.headlineLarge)
+            }
+            Box(
+                Modifier
+                    .clip(CircleShape)
+                    .clickable(role = Role.Button, onClickLabel = "Abrir perfil", onClick = aoAbrirPerfil)
+                    .padding(4.dp),
+            ) { Avatar(nome) }
+        }
+
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            when {
+                estado.aCarregar -> Box(Modifier.fillMaxWidth().padding(40.dp), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator()
+                }
+                estado.erro != null -> CaixaErro(estado.erro)
+                else -> {
+                    val proxima = estado.proximaAula
+                    Surface(
+                        color = if (proxima != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
+                        border = if (proxima != null) null else BorderStroke(1.dp, Contorno),
+                        shape = MaterialTheme.shapes.large,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(role = Role.Button, onClickLabel = "Abrir agenda", onClick = aoAbrirAgenda),
+                    ) {
+                        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            if (proxima != null) {
+                                val cor = MaterialTheme.colorScheme.onPrimary
+                                Text("Próxima aula", style = MaterialTheme.typography.labelLarge, color = cor.copy(alpha = 0.9f))
+                                Text(dataEHora(proxima.inicio), style = MaterialTheme.typography.headlineSmall, color = cor)
+                                Text("60 min", style = MaterialTheme.typography.bodyMedium, color = cor.copy(alpha = 0.9f))
+                            } else {
+                                Text("Próxima aula", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text("Não tens aulas marcadas", style = MaterialTheme.typography.titleMedium)
+                                Text(
+                                    "Toca aqui para pedir uma aula num horário livre.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+
+                    estado.pedidos.firstOrNull()?.let { pedido ->
+                        Surface(
+                            color = AmbarClaro,
+                            shape = MaterialTheme.shapes.large,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Column(Modifier.padding(14.dp)) {
+                                Text("Pedido: ${dataEHora(pedido.inicio)}", style = MaterialTheme.typography.titleSmall, color = AmbarTexto)
+                                Text("À espera de confirmação", style = MaterialTheme.typography.bodySmall, color = AmbarTexto)
+                            }
+                        }
+                    }
+
+                    Cartao(
+                        Modifier
+                            .fillMaxWidth()
+                            .clickable(role = Role.Button, onClickLabel = "Ver progresso", onClick = aoAbrirProgresso),
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            AnelAulas(p.aulasFeitas, p.minAulas)
+                            Spacer(Modifier.width(16.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    if (p.pronto) "Já podes ir a exame" else "Ainda não podes ir a exame",
+                                    style = MaterialTheme.typography.titleMedium,
+                                )
+                                Text(
+                                    if (p.pronto) "Cumpres todas as regras da escola."
+                                    else "${p.aulasFeitas} de ${p.minAulas} aulas. " +
+                                        if (p.faltas.size == 1) "Falta 1 ponto." else "Faltam ${p.faltas.size} pontos.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            Icon(
+                                painterResource(R.drawable.ic_seta),
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+
+                    val ultima = estado.aulas.lastOrNull()
+                    if (ultima == null) {
+                        Cartao(Modifier.fillMaxWidth()) {
+                            Text("Ainda não tens aulas registadas.", style = MaterialTheme.typography.bodyLarge)
+                            Text(
+                                "Depois de cada aula, o teu instrutor regista o que treinaste e aparece aqui.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    } else {
+                        Cartao(Modifier.fillMaxWidth()) {
+                            Row {
+                                Text(
+                                    "Última aula - ${dataCurta(ultima.data)}",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Text(
+                                    "${ultima.duracaoMin} min",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            if (ultima.observacoes.isNotBlank()) {
+                                Text("\"${ultima.observacoes}\"", style = MaterialTheme.typography.bodyLarge)
+                            }
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                ultima.avaliacoes.toSortedMap().forEach { (id, nota) ->
+                                    Chip("${Competencias.porId(id)?.nome ?: id} $nota")
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Anel com as aulas feitas face ao mínimo da escola. */
+@Composable
+private fun AnelAulas(feitas: Int, minimo: Int) {
+    val cor = MaterialTheme.colorScheme.primary
+    val texto = MaterialTheme.typography.titleMedium
+    Box(
+        Modifier.size(72.dp).semantics { contentDescription = "$feitas de $minimo aulas" },
+        contentAlignment = Alignment.Center,
+    ) {
+        Canvas(Modifier.size(72.dp)) {
+            val traco = 8.dp.toPx()
+            val arco = Stroke(traco, cap = StrokeCap.Round)
+            val inset = traco / 2
+            val tamanho = androidx.compose.ui.geometry.Size(size.width - traco, size.height - traco)
+            val topo = androidx.compose.ui.geometry.Offset(inset, inset)
+            drawArc(Contorno, 0f, 360f, false, topo, tamanho, style = Stroke(traco))
+            drawArc(cor, -90f, 360f * (feitas.toFloat() / minimo).coerceIn(0f, 1f), false, topo, tamanho, style = arco)
+        }
+        Text("$feitas", style = texto)
+    }
+}

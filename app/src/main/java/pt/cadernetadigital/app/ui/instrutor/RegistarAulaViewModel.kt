@@ -40,11 +40,16 @@ data class RegistoEstado(
  */
 class RegistarAulaViewModel(
     private val alunoId: String,
+    /** Marcação de onde a aula veio (agenda), ou null se foi registada a partir da ficha. */
+    private val marcacaoId: String?,
+    inicioMarcado: Long?,
     private val container: AppContainer,
 ) : ViewModel() {
 
     private val aulaId = UUID.randomUUID().toString()
-    private val inicioAula = System.currentTimeMillis()
+
+    // Vinda da agenda, a aula fica com a hora marcada. Senão, com a hora em que o ecrã abriu.
+    private val inicioAula = inicioMarcado ?: System.currentTimeMillis()
 
     // Para medir o tempo de registo (meta: menos de 30 segundos).
     private val abertoEm = SystemClock.elapsedRealtime()
@@ -83,6 +88,7 @@ class RegistarAulaViewModel(
             avaliacoes = atual.notas,
             observacoes = atual.observacoes.trim(),
             criadoEm = System.currentTimeMillis(),
+            marcacaoId = marcacaoId,
         )
 
         _estado.update { it.copy(aGuardar = true, erro = null) }
@@ -115,8 +121,11 @@ class RegistarAulaViewModel(
         val Factory = viewModelFactory {
             initializer {
                 val app = this[APPLICATION_KEY] as CadernetaApp
-                val alunoId = checkNotNull(createSavedStateHandle().get<String>("alunoId"))
-                RegistarAulaViewModel(alunoId, app.container)
+                val args = createSavedStateHandle()
+                val alunoId = checkNotNull(args.get<String>("alunoId"))
+                val marcacaoId = args.get<String>("marcacao")?.takeIf { it.isNotBlank() }
+                val inicio = args.get<Long>("inicio")?.takeIf { it > 0 }
+                RegistarAulaViewModel(alunoId, marcacaoId, inicio, app.container)
             }
         }
     }

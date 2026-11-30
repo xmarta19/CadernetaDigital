@@ -59,6 +59,10 @@ class AulasFirestore(private val db: FirebaseFirestore) {
             if (t.get(refAula).exists()) return@runTransaction false
             val resumoAntes = paraResumo(t.get(refResumo))
             val estatisticasAntes = paraEstatisticas(t.get(refEstatisticas))
+            // Se a aula veio da agenda, a marcação passa a REALIZADA (se ainda existir e estiver marcada).
+            val refMarcacao = aula.marcacaoId?.let { db.collection("marcacoes").document(it) }
+            val marcacaoPorFechar = refMarcacao?.let { t.get(it) }
+                ?.takeIf { it.exists() && it.getString("estado") == "MARCADA" }
 
             val todas = aulasDoAluno.filter { it.id != aula.id } + aula
             val resumo = novoResumo(resumoAntes, aula, todas)
@@ -85,6 +89,9 @@ class AulasFirestore(private val db: FirebaseFirestore) {
                     "ultimaAulaId" to est.ultimaAulaId,
                 ),
             )
+            if (marcacaoPorFechar != null) {
+                t.update(marcacaoPorFechar.reference, mapOf("estado" to "REALIZADA", "lessonId" to aula.id))
+            }
             true
         }.await()
     }

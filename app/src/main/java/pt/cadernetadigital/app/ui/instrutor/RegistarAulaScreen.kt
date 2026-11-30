@@ -6,6 +6,14 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.material3.FilterChip
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import pt.cadernetadigital.app.model.HorarioEscola
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -51,19 +59,25 @@ import pt.cadernetadigital.app.ui.dataEHora
 import pt.cadernetadigital.app.ui.theme.Contorno
 import pt.cadernetadigital.app.ui.theme.ContornoForte
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun RegistarAulaScreen(
     item: AlunoComAulas?,
+    ocupados: Set<Long>,
     aoVoltar: () -> Unit,
     aoGuardar: () -> Unit,
+    aoMarcarProxima: (inicio: Long) -> Unit,
     viewModel: RegistarAulaViewModel = viewModel(factory = RegistarAulaViewModel.Factory),
 ) {
     val estado by viewModel.estado.collectAsStateWithLifecycle()
     val contexto = LocalContext.current
+    var proxima by rememberSaveable { mutableStateOf<Long?>(null) }
+    val sugestoes = remember(ocupados) { HorarioEscola.proximosBlocosLivres(System.currentTimeMillis(), ocupados) }
 
     LaunchedEffect(estado.guardada) {
         if (estado.guardada) {
             Toast.makeText(contexto, "Aula guardada", Toast.LENGTH_SHORT).show()
+            proxima?.let(aoMarcarProxima)
             aoGuardar()
         }
     }
@@ -144,6 +158,25 @@ fun RegistarAulaScreen(
                 ),
                 modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Observações" },
             )
+
+            if (sugestoes.isNotEmpty()) {
+                Spacer(Modifier.height(6.dp))
+                Titulo("Marcar a próxima aula (opcional)")
+                Text(
+                    "Primeiros horários livres na tua agenda",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    sugestoes.forEach { s ->
+                        FilterChip(
+                            selected = proxima == s,
+                            onClick = { proxima = if (proxima == s) null else s },
+                            label = { Text(dataEHora(s)) },
+                        )
+                    }
+                }
+            }
             Spacer(Modifier.height(12.dp))
         }
 

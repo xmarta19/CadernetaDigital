@@ -44,4 +44,26 @@ object HorarioEscola {
     ): List<Long> = blocosDoDia(dia, zona).filter { inicio ->
         inicio !in ocupados && (agora == null || inicio > agora)
     }
+
+    /** Dias que aparecem nas agendas: a partir de [hoje], os próximos [quantos] dias em que a escola abre. */
+    fun proximosDiasAbertos(hoje: LocalDate, quantos: Int = 7): List<LocalDate> =
+        generateSequence(hoje) { it.plusDays(1) }
+            .filter { horasDoDia(it).isNotEmpty() }
+            .take(quantos)
+            .toList()
+
+    /** Os primeiros [quantos] blocos livres a partir de [agora], para sugerir a próxima aula. */
+    fun proximosBlocosLivres(
+        agora: Long,
+        ocupados: Set<Long>,
+        quantos: Int = 3,
+        zona: ZoneId = ZONA,
+    ): List<Long> {
+        val hoje = java.time.Instant.ofEpochMilli(agora).atZone(zona).toLocalDate()
+        return proximosDiasAbertos(hoje, 14)
+            .asSequence()
+            .flatMap { blocosLivres(it, ocupados, agora, zona) }
+            .take(quantos)
+            .toList()
+    }
 }

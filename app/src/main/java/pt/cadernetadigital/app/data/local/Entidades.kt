@@ -4,6 +4,8 @@ import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
 import pt.cadernetadigital.app.model.Aula
+import pt.cadernetadigital.app.model.EstadoMarcacao
+import pt.cadernetadigital.app.model.Marcacao
 import pt.cadernetadigital.app.model.Perfil
 import pt.cadernetadigital.app.model.Utilizador
 
@@ -65,6 +67,31 @@ data class AulaEntity(
             marcacaoId = aula.marcacaoId,
             estado = estado,
         )
+    }
+}
+
+/** Cópia local das marcações do instrutor, para a agenda abrir sem rede no carro. */
+@Entity(tableName = "marcacoes", indices = [Index("instrutorId")])
+data class MarcacaoEntity(
+    @PrimaryKey val id: String,
+    val alunoId: String,
+    val instrutorId: String,
+    val inicio: Long,
+    val estado: String,
+    val lessonId: String?,
+) {
+    fun paraModelo() = Marcacao(
+        alunoId = alunoId,
+        instrutorId = instrutorId,
+        inicio = inicio,
+        estado = runCatching { EstadoMarcacao.valueOf(estado) }.getOrDefault(EstadoMarcacao.MARCADA),
+        criadaPor = "",
+        criadoEm = 0L,
+        lessonId = lessonId,
+    )
+
+    companion object {
+        fun deModelo(m: Marcacao) = MarcacaoEntity(m.id, m.alunoId, m.instrutorId, m.inicio, m.estado.name, m.lessonId)
     }
 }
 

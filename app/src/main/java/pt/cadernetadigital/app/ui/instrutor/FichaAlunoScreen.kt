@@ -17,6 +17,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -39,7 +40,7 @@ import pt.cadernetadigital.app.ui.theme.Contorno
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun FichaAlunoScreen(item: AlunoComAulas?, aoVoltar: () -> Unit, aoRegistar: () -> Unit) {
+fun FichaAlunoScreen(item: AlunoComAulas?, aoVoltar: () -> Unit, aoRegistar: () -> Unit, aoMarcar: () -> Unit) {
     if (item == null) {
         Column {
             BarraTopo("Ficha do aluno", aoVoltar = aoVoltar)
@@ -147,13 +148,17 @@ fun FichaAlunoScreen(item: AlunoComAulas?, aoVoltar: () -> Unit, aoRegistar: () 
         Surface(color = MaterialTheme.colorScheme.surface) {
             Column {
                 HorizontalDivider(color = Contorno)
-                Button(
-                    onClick = aoRegistar,
-                    modifier = Modifier.fillMaxWidth().padding(16.dp).height(54.dp),
-                ) {
-                    Icon(painterResource(R.drawable.ic_mais), contentDescription = null)
-                    Spacer(Modifier.width(8.dp))
-                    Text("Registar aula", style = MaterialTheme.typography.titleMedium)
+                Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = aoMarcar, modifier = Modifier.weight(1f).height(54.dp)) {
+                        Icon(painterResource(R.drawable.ic_agenda), contentDescription = null)
+                        Spacer(Modifier.width(8.dp))
+                        Text("Marcar aula", style = MaterialTheme.typography.titleSmall)
+                    }
+                    Button(onClick = aoRegistar, modifier = Modifier.weight(1f).height(54.dp)) {
+                        Icon(painterResource(R.drawable.ic_mais), contentDescription = null)
+                        Spacer(Modifier.width(8.dp))
+                        Text("Registar aula", style = MaterialTheme.typography.titleSmall)
+                    }
                 }
             }
         }
