@@ -54,39 +54,45 @@ class MarcacoesFirestore(private val db: FirebaseFirestore) {
         awaitClose { registo.remove() }
     }
 
-    /** Cria a marcação e a ocupação do bloco. Se o bloco já estiver ocupado, lança [HorarioOcupadoException]. */
-    suspend fun criar(m: Marcacao) {
-        val refMarcacao = marcacoes.document(m.id)
-        val refOcupacao = ocupacao.document(m.id)
+    /**
+     * Cria as marcações (uma, ou várias aulas seguidas) e a ocupação dos blocos, tudo de uma vez.
+     * Se algum bloco já estiver ocupado, não cria nenhuma e lança [HorarioOcupadoException].
+     */
+    suspend fun criar(lista: List<Marcacao>) {
         db.runTransaction { t ->
-            if (t.get(refOcupacao).exists()) throw HorarioOcupadoException()
-            t.set(
-                refMarcacao,
-                mapOf(
-                    "alunoId" to m.alunoId,
-                    "instrutorId" to m.instrutorId,
-                    "inicio" to m.inicio,
-                    "duracaoMin" to m.duracaoMin,
-                    "estado" to m.estado.name,
-                    "criadaPor" to m.criadaPor,
-                    "criadoEm" to m.criadoEm,
-                ),
-            )
-            t.set(refOcupacao, mapOf("instrutorId" to m.instrutorId, "inicio" to m.inicio))
+            // Na transação, as leituras vêm todas antes das escritas.
+            if (lista.any { t.get(ocupacao.document(it.id)).exists() }) throw HorarioOcupadoException()
+            lista.forEach { m ->
+                t.set(
+                    marcacoes.document(m.id),
+                    mapOf(
+                        "alunoId" to m.alunoId,
+                        "instrutorId" to m.instrutorId,
+                        "inicio" to m.inicio,
+                        "duracaoMin" to m.duracaoMin,
+                        "estado" to m.estado.name,
+                        "criadaPor" to m.criadaPor,
+                        "criadoEm" to m.criadoEm,
+                    ),
+                )
+                t.set(ocupacao.document(m.id), mapOf("instrutorId" to m.instrutorId, "inicio" to m.inicio))
+            }
             null
         }.await()
     }
 
-    /** Aceita um pedido do aluno (PEDIDA passa a MARCADA). */
-    suspend fun aceitar(marcacaoId: String) {
-        marcacoes.document(marcacaoId).update("estado", EstadoMarcacao.MARCADA.name).await()
+    /** Aceita pedidos do aluno (PEDIDA passa a MARCADA). Aulas seguidas são aceites juntas. */
+    suspend fun aceitar(ids: List<String>) {
+        db.runBatch { b -> ids.forEach { b.update(marcacoes.document(it), "estado", EstadoMarcacao.MARCADA.name) } }.await()
     }
 
-    /** Cancela uma marcação ou recusa um pedido: apaga a marcação e liberta o bloco. */
-    suspend fun apagar(marcacaoId: String) {
+    /** Cancela marcações ou recusa pedidos: apaga-as e liberta os blocos. Aulas seguidas saem juntas. */
+    suspend fun apagar(ids: List<String>) {
         db.runBatch { b ->
-            b.delete(marcacoes.document(marcacaoId))
-            b.delete(ocupacao.document(marcacaoId))
+            ids.forEach {
+                b.delete(marcacoes.document(it))
+                b.delete(ocupacao.document(it))
+            }
         }.await()
     }
 

@@ -1,72 +1,94 @@
-// Calendário semanal por instrutor, com os pedidos dos alunos e nova marcação.
-import { dados, instrutores, alunos, nomeDe, pedidosPorResponder, avisar, mensagemDeErro, desenhar, estaAtivo, definicoes } from "../app.js";
-import { marcar, aceitar, apagarMarcacao } from "../acoes.js";
+// Calendário: a semana de um instrutor, ou um dia com todos os instrutores lado a lado.
+// Mostra os pedidos dos alunos e deixa marcar aulas nos blocos livres.
+import { dados, instrutores, alunos, nomeDe, gruposDePedidos, avisar, mensagemDeErro, desenhar, estaAtivo, definicoes } from "../app.js";
+import { marcar, aceitar, apagarMarcacao, grupoSeguido } from "../acoes.js";
 import { esc, horasDoDia, horasDaSemana, inicioDoBloco, inicioDaSemana, maisDias, nomeDia, diaEMes, dataEHora, dataCurta } from "../util.js";
+
+const TODOS = "todos";
+const DIA_MS = 86_400_000;
 
 export function paginaCalendario(raiz, _parametro, estado) {
   const listaInstrutores = instrutores().filter(estaAtivo);
-  if (!estado.instrutorId || !listaInstrutores.some((i) => i.id === estado.instrutorId)) {
-    estado.instrutorId = listaInstrutores[0]?.id ?? null;
+  // Por omissão vê-se tudo: o dia de hoje com todos os instrutores.
+  if (!estado.instrutorId || (estado.instrutorId !== TODOS && !listaInstrutores.some((i) => i.id === estado.instrutorId))) {
+    estado.instrutorId = TODOS;
   }
-  estado.semana ??= 0;
-  const segunda = maisDias(inicioDaSemana(new Date()), 7 * estado.semana);
-  // Só os dias em que a escola abre (segundo as definições), incluindo o domingo se abrir.
+  const todos = estado.instrutorId === TODOS;
   const horario = definicoes().horario;
-  const dias = [0, 1, 2, 3, 4, 5, 6].map((n) => maisDias(segunda, n)).filter((d) => horasDoDia(d, horario).length > 0);
+  const aberto = (d) => horasDoDia(d, horario).length > 0;
   const agora = Date.now();
-  const daAgenda = new Map(
-    dados.marcacoes.filter((m) => m.instrutorId === estado.instrutorId).map((m) => [m.inicio, m]),
-  );
-  const pedidos = pedidosPorResponder();
+  const pedidos = gruposDePedidos().map((g) => ({ m: g[0], n: g.length }));
+
+  // Filtros
+  estado.filtro ??= "tudo";
+  estado.procura ??= "";
+  estado.escondidos ??= [];
+  estado.soComAulas ??= false;
+  filtroAtual = { filtro: estado.filtro, procura: estado.procura.trim().toLowerCase() };
+
+  // Semana (um instrutor) ou dia (todos os instrutores)
+  estado.semana ??= 0;
+  estado.dia ??= proximoAberto(hojeMeiaNoite(), 1, aberto).getTime();
+  const dia = new Date(estado.dia);
+  const segunda = todos ? inicioDaSemana(dia) : maisDias(inicioDaSemana(new Date()), 7 * estado.semana);
+  const diasDaSemana = [0, 1, 2, 3, 4, 5, 6].map((n) => maisDias(segunda, n)).filter(aberto);
+  const eHoje = todos ? mesmoDia(dia, new Date()) : estado.semana === 0;
+  const visiveis = listaInstrutores
+    .filter((i) => !estado.escondidos.includes(i.id))
+    .filter((i) => !estado.soComAulas || temAulas(i.id, dia));
+
+  const subtitulo = todos
+    ? `${dataCurta(dia.getTime())}${aberto(dia) ? "" : " - fechado"}`
+    : `Semana de ${diaEMes(diasDaSemana[0] ?? segunda)} a ${diaEMes(diasDaSemana[diasDaSemana.length - 1] ?? segunda)}`;
 
   raiz.innerHTML = `
     <div class="cabecalho">
       <div>
         <h1>Calendário</h1>
-        <p class="sub">Semana de ${diaEMes(dias[0])} a ${diaEMes(dias[dias.length - 1])}</p>
+        <p class="sub">${esc(subtitulo)}</p>
       </div>
       <div class="acoes">
         <label class="campo" style="flex-direction: row; align-items: center; gap: 8px">Instrutor
           <select id="instrutor">
+            <option value="${TODOS}" ${todos ? "selected" : ""}>Todos</option>
             ${listaInstrutores.map((i) => `<option value="${esc(i.id)}" ${i.id === estado.instrutorId ? "selected" : ""}>${esc(i.nome)}</option>`).join("")}
           </select>
         </label>
-        <button class="botao secundario pequeno" id="anterior" ${estado.semana <= 0 ? "disabled" : ""}>Semana anterior</button>
-        <button class="botao secundario pequeno" id="seguinte">Semana seguinte</button>
+        <label class="campo" style="flex-direction: row; align-items: center; gap: 8px">Ir para
+          <input id="ir-para" type="date" value="${dataIso(todos ? dia : segunda)}">
+        </label>
+        ${todos ? "" : `<button class="botao secundario pequeno" id="anterior" aria-label="Semana anterior">‹</button>`}
+        <button class="botao secundario pequeno" id="hoje" ${eHoje ? "disabled" : ""}>${todos ? "Hoje" : "Esta semana"}</button>
+        ${todos ? "" : `<button class="botao secundario pequeno" id="seguinte" aria-label="Semana seguinte">›</button>`}
       </div>
     </div>
 
     <div class="lado-a-lado">
-      <section class="cartao principal" aria-label="Agenda da semana">
+      <section class="cartao principal" aria-label="${todos ? "Agenda do dia" : "Agenda da semana"}">
+        ${todos ? faixaDias(diasDaSemana, dia, visiveis) : ""}
+        ${barraFiltros(estado, todos, listaInstrutores)}
         <div class="legenda">
           <span><i style="background: var(--verde-claro); border: 1px solid #b9cfc0"></i>Marcada</span>
           <span><i style="background: var(--laranja-claro); border: 1px dashed var(--laranja-borda)"></i>Pedido por responder</span>
           <span><i style="background: var(--variante)"></i>Realizada</span>
-          <span><i style="background: #fff; border: 1px solid var(--contorno)"></i>Livre (clica para marcar)</span>
+          <span><i style="background: #fff; border: 1px solid var(--contorno)"></i>Livre</span>
+          <span><i style="background: #f4f5f3"></i>Já passou</span>
+          ${todos ? "" : `<span><i class="fechado"></i>Fechado</span>`}
         </div>
-        ${listaInstrutores.length === 0 ? `<p class="nota">Ainda não há instrutores. Convida um na página Convites.</p>` : `
-        <div class="tabela-caixa">
-          <div class="semana" style="grid-template-columns: 56px repeat(${dias.length}, minmax(0, 1fr))">
-            <span></span>
-            ${dias.map((d) => `<div class="dia"><span>${nomeDia(d)}</span><strong>${d.getDate()}</strong></div>`).join("")}
-            ${horasDaSemana(horario).map((h) => `
-              <span class="hora">${String(h).padStart(2, "0")}:00</span>
-              ${dias.map((d) => bloco(d, h, daAgenda, agora)).join("")}
-            `).join("")}
-          </div>
-        </div>
-        <p class="nota" style="margin-top: 12px">Cada bloco só aceita uma marcação por instrutor. As regras do Firestore recusam a segunda.</p>`}
+        ${listaInstrutores.length === 0 ? `<p class="nota">Ainda não há instrutores. Convida um na página Convites.</p>`
+          : todos ? (visiveis.length ? grelhaDia(dia, visiveis, horario, agora) : `<p class="nota">Nenhum instrutor com estes filtros.</p>`)
+            : grelhaSemana(diasDaSemana, estado.instrutorId, horario, agora)}
       </section>
 
       <section class="cartao lateral" aria-label="Pedidos dos alunos">
         <h2>Pedidos dos alunos ${pedidos.length ? `<span class="chip aviso">${pedidos.length}</span>` : ""}</h2>
         ${pedidos.length === 0 ? `<p class="nota">Não há pedidos por responder.</p>` : ""}
         <div style="display: flex; flex-direction: column; gap: 10px">
-          ${pedidos.map((m) => `
+          ${pedidos.map(({ m, n }) => `
             <div class="pedido">
               <div>
                 <strong>${esc(nomeDe(m.alunoId))}</strong>
-                <div class="nota">${esc(dataEHora(m.inicio))} - ${esc(nomeDe(m.instrutorId))}</div>
+                <div class="nota">${esc(dataEHora(m.inicio))}${n > 1 ? `, ${n} aulas` : ""} - ${esc(nomeDe(m.instrutorId))}</div>
               </div>
               <div class="botoes">
                 <button class="botao principal pequeno" data-aceitar="${esc(m.id)}">Aceitar</button>
@@ -77,44 +99,188 @@ export function paginaCalendario(raiz, _parametro, estado) {
       </section>
     </div>`;
 
-  raiz.querySelector("#instrutor")?.addEventListener("change", (e) => {
+  raiz.querySelector("#instrutor").addEventListener("change", (e) => {
     estado.instrutorId = e.target.value;
     desenhar();
   });
-  raiz.querySelector("#anterior").addEventListener("click", () => { estado.semana--; desenhar(); });
-  raiz.querySelector("#seguinte").addEventListener("click", () => { estado.semana++; desenhar(); });
+  // Setas: de semana em semana (na faixa dos dias, ou no cabeçalho quando é um instrutor).
+  const andar = (passo) => {
+    if (todos) estado.dia = proximoAberto(maisDias(dia, 7 * passo), 1, aberto).getTime();
+    else estado.semana += passo;
+    desenhar();
+  };
+  raiz.querySelectorAll("#anterior, [data-semana='-1']").forEach((b) => b.addEventListener("click", () => andar(-1)));
+  raiz.querySelectorAll("#seguinte, [data-semana='1']").forEach((b) => b.addEventListener("click", () => andar(1)));
 
+  // Filtros
+  raiz.querySelectorAll("[data-filtro]").forEach((b) =>
+    b.addEventListener("click", () => { estado.filtro = b.dataset.filtro; desenhar(); }));
+  raiz.querySelector("#procura")?.addEventListener("input", (e) => { estado.procura = e.target.value; desenhar(); });
+  raiz.querySelectorAll("[data-mostrar]").forEach((c) =>
+    c.addEventListener("change", () => {
+      const id = c.dataset.mostrar;
+      estado.escondidos = c.checked ? estado.escondidos.filter((x) => x !== id) : [...estado.escondidos, id];
+      estado.abertoInstrutores = true;
+      desenhar();
+    }));
+  raiz.querySelector(".escolher-instrutores")?.addEventListener("toggle", (e) => { estado.abertoInstrutores = e.target.open; });
+  raiz.querySelector("#so-com-aulas")?.addEventListener("change", (e) => { estado.soComAulas = e.target.checked; desenhar(); });
+  raiz.querySelector("#hoje").addEventListener("click", () => {
+    if (todos) estado.dia = proximoAberto(hojeMeiaNoite(), 1, aberto).getTime();
+    else estado.semana = 0;
+    desenhar();
+  });
+  // Escolher qualquer dia (de qualquer mês) mostra esse dia, ou a semana desse dia.
+  raiz.querySelector("#ir-para").addEventListener("change", (ev) => {
+    if (!ev.target.value) return;
+    const [a, m, d] = ev.target.value.split("-").map(Number);
+    const escolhido = new Date(a, m - 1, d);
+    if (todos) estado.dia = escolhido.getTime();
+    else estado.semana = Math.round((inicioDaSemana(escolhido) - inicioDaSemana(new Date())) / (7 * DIA_MS));
+    desenhar();
+  });
+  raiz.querySelectorAll("[data-dia]").forEach((b) =>
+    b.addEventListener("click", () => { estado.dia = Number(b.dataset.dia); desenhar(); }));
+
+  // Aulas seguidas: aceitar, recusar e cancelar tratam o grupo inteiro.
+  const doGrupo = (id) => {
+    const m = dados.marcacoes.find((x) => x.id === id);
+    return m ? grupoSeguido(m, dados.marcacoes).map((x) => x.id) : [id];
+  };
   raiz.querySelectorAll("[data-aceitar]").forEach((b) =>
-    b.addEventListener("click", () => executar(() => aceitar(b.dataset.aceitar), "Pedido aceite")));
+    b.addEventListener("click", () => executar(() => aceitar(doGrupo(b.dataset.aceitar)), "Pedido aceite")));
   raiz.querySelectorAll("[data-recusar]").forEach((b) =>
     b.addEventListener("click", () => {
-      if (confirm("Recusar este pedido? O horário fica livre.")) executar(() => apagarMarcacao(b.dataset.recusar), "Pedido recusado");
+      if (confirm("Recusar este pedido?")) executar(() => apagarMarcacao(doGrupo(b.dataset.recusar)), "Pedido recusado");
     }));
   raiz.querySelectorAll("[data-livre]").forEach((b) =>
-    b.addEventListener("click", () => abrirNovaMarcacao(estado.instrutorId, Number(b.dataset.livre))));
+    b.addEventListener("click", () => abrirNovaMarcacao(b.dataset.instrutor, Number(b.dataset.livre))));
   raiz.querySelectorAll("[data-cancelar]").forEach((b) =>
     b.addEventListener("click", () => {
       const m = dados.marcacoes.find((x) => x.id === b.dataset.cancelar);
-      if (m && confirm(`Cancelar a aula de ${nomeDe(m.alunoId)} (${dataEHora(m.inicio)})? O horário fica livre.`)) {
-        executar(() => apagarMarcacao(m.id), "Marcação cancelada");
+      const grupo = m ? grupoSeguido(m, dados.marcacoes) : [];
+      const texto = grupo.length > 1 ? `as ${grupo.length} aulas seguidas de` : "a aula de";
+      if (m && confirm(`Cancelar ${texto} ${nomeDe(m.alunoId)} (${dataEHora(grupo[0].inicio)})?`)) {
+        executar(() => apagarMarcacao(grupo.map((x) => x.id)), "Marcação cancelada");
       }
     }));
 }
 
-function bloco(dia, hora, daAgenda, agora) {
-  if (!horasDoDia(dia, definicoes().horario).includes(hora)) return `<div class="bloco fechado">Fechado</div>`;
+/** Marcações de um instrutor, por hora de início. */
+function agendaDe(instrutorId) {
+  return new Map(dados.marcacoes.filter((m) => m.instrutorId === instrutorId).map((m) => [m.inicio, m]));
+}
+
+/** Uma semana de um instrutor: uma coluna por dia aberto. */
+function grelhaSemana(dias, instrutorId, horario, agora) {
+  const agenda = agendaDe(instrutorId);
+  return `
+    <div class="tabela-caixa">
+      <div class="semana" style="grid-template-columns: 56px repeat(${dias.length}, minmax(0, 1fr))">
+        <span></span>
+        ${dias.map((d) => `<div class="dia"><span>${nomeDia(d)}</span><strong>${d.getDate()}</strong></div>`).join("")}
+        ${horasDaSemana(horario).map((h) => `
+          <span class="hora">${String(h).padStart(2, "0")}:00</span>
+          ${dias.map((d) => bloco(d, h, agenda, agora, instrutorId)).join("")}
+        `).join("")}
+      </div>
+    </div>`;
+}
+
+/** Um dia com todos os instrutores: uma coluna por instrutor. */
+function grelhaDia(dia, lista, horario, agora) {
+  const horas = horasDoDia(dia, horario);
+  if (horas.length === 0) return `<p class="nota">A escola está fechada neste dia.</p>`;
+  const agendas = new Map(lista.map((i) => [i.id, agendaDe(i.id)]));
+  return `
+    <div class="tabela-caixa">
+      <div class="semana" style="grid-template-columns: 56px repeat(${lista.length}, minmax(140px, 1fr))">
+        <span></span>
+        ${lista.map((i) => `<div class="dia"><strong style="font-size: 14px">${esc(i.nome)}</strong></div>`).join("")}
+        ${horas.map((h) => `
+          <span class="hora">${String(h).padStart(2, "0")}:00</span>
+          ${lista.map((i) => bloco(dia, h, agendas.get(i.id), agora, i.id)).join("")}
+        `).join("")}
+      </div>
+    </div>`;
+}
+
+/** Os dias abertos da semana, a toda a largura, com setas e quantas aulas e pedidos tem cada dia. */
+function faixaDias(dias, escolhido, visiveis) {
+  const ids = new Set(visiveis.map((i) => i.id));
+  const doDia = (d) => dados.marcacoes.filter((m) => ids.has(m.instrutorId) && mesmoDia(new Date(m.inicio), d));
+  return `<div class="faixa-dias" style="grid-template-columns: 32px repeat(${dias.length}, minmax(0, 1fr)) 32px">
+    <button class="seta" data-semana="-1" aria-label="Semana anterior">‹</button>
+    ${dias.map((d) => {
+      const sel = mesmoDia(d, escolhido);
+      const ms = doDia(d);
+      const aulas = ms.filter((m) => m.estado !== "PEDIDA").length;
+      const pedidos = ms.filter((m) => m.estado === "PEDIDA" && m.inicio > Date.now()).length;
+      const resumo = pedidos ? `<em class="pedidos">${pedidos} ${pedidos === 1 ? "pedido" : "pedidos"}</em>`
+        : `<em>${aulas} ${aulas === 1 ? "aula" : "aulas"}</em>`;
+      return `<button aria-pressed="${sel}" class="${sel ? "escolhido" : ""}" data-dia="${d.getTime()}">
+        <span>${nomeDia(d)}</span><strong>${d.getDate()}</strong>${resumo}</button>`;
+    }).join("")}
+    <button class="seta" data-semana="1" aria-label="Semana seguinte">›</button>
+  </div>`;
+}
+
+/** Filtros: o que mostrar, procurar um aluno e, na vista de todos, que instrutores aparecem. */
+function barraFiltros(estado, todos, lista) {
+  const opcoes = [["tudo", "Tudo"], ["marcadas", "Marcadas"], ["pedidos", "Pedidos"], ["livres", "Livres"]];
+  const mostrados = lista.filter((i) => !estado.escondidos.includes(i.id)).length;
+  return `<div class="filtros">
+    <div class="opcoes" role="group" aria-label="Mostrar">
+      ${opcoes.map(([v, t]) => `<button class="${estado.filtro === v ? "escolhido" : ""}" aria-pressed="${estado.filtro === v}" data-filtro="${v}">${t}</button>`).join("")}
+    </div>
+    <input id="procura" type="search" placeholder="Procurar aluno" value="${esc(estado.procura)}" aria-label="Procurar aluno">
+    ${todos ? `
+    <details class="escolher-instrutores" ${estado.abertoInstrutores ? "open" : ""}>
+      <summary>Instrutores: ${mostrados} de ${lista.length}</summary>
+      <div>${lista.map((i) => `<label><input type="checkbox" data-mostrar="${esc(i.id)}" ${estado.escondidos.includes(i.id) ? "" : "checked"}> ${esc(i.nome)}</label>`).join("")}</div>
+    </details>
+    <label class="so-com-aulas"><input type="checkbox" id="so-com-aulas" ${estado.soComAulas ? "checked" : ""}> Esconder quem não tem aulas</label>` : ""}
+  </div>`;
+}
+
+/** O instrutor tem alguma marcação (ou pedido) nesse dia. */
+function temAulas(instrutorId, dia) {
+  return dados.marcacoes.some((m) => m.instrutorId === instrutorId && mesmoDia(new Date(m.inicio), dia));
+}
+
+/** Filtros em uso no desenho atual (usados por bloco()). */
+let filtroAtual = { filtro: "tudo", procura: "" };
+
+/** Um bloco fica esbatido quando não corresponde aos filtros. */
+function apagado(tipo, nome) {
+  const { filtro, procura } = filtroAtual;
+  if (procura && !(nome && nome.toLowerCase().includes(procura))) return true;
+  if (filtro === "marcadas") return !(tipo === "marcada" || tipo === "realizada");
+  if (filtro === "pedidos") return tipo !== "pedida";
+  if (filtro === "livres") return tipo !== "livre";
+  return false;
+}
+
+function bloco(dia, hora, agenda, agora, instrutorId) {
+  if (!horasDoDia(dia, definicoes().horario).includes(hora)) return `<div class="bloco fechado" title="Fechado" aria-label="Fechado"></div>`;
   const inicio = inicioDoBloco(dia, hora);
-  const m = daAgenda.get(inicio);
+  const m = agenda.get(inicio);
   if (m) {
-    const nome = esc(nomeDe(m.alunoId));
-    if (m.estado === "REALIZADA") return `<div class="bloco realizada"><strong>${nome}</strong>Realizada</div>`;
-    if (m.estado === "PEDIDA") return `<div class="bloco pedida"><strong>${nome}</strong>Pedido</div>`;
-    return inicio > agora
-      ? `<button class="bloco marcada" data-cancelar="${esc(m.id)}" title="Clica para cancelar"><strong>${nome}</strong>Marcada</button>`
-      : `<div class="bloco marcada"><strong>${nome}</strong>Marcada</div>`;
+    const nomeTexto = nomeDe(m.alunoId);
+    const nome = esc(nomeTexto);
+    const tipo = m.estado === "REALIZADA" ? "realizada" : m.estado === "PEDIDA" ? "pedida" : "marcada";
+    const extra = apagado(tipo, nomeTexto) ? " apagado" : "";
+    // Aulas seguidas: a primeira diz quantas são, as outras dizem qual é.
+    const grupo = grupoSeguido(m, dados.marcacoes);
+    const pos = grupo.findIndex((x) => x.id === m.id);
+    const estadoTexto = { realizada: "Realizada", pedida: "Pedido", marcada: "Marcada" }[tipo];
+    const texto = grupo.length > 1 ? (pos === 0 ? `${grupo.length} aulas seguidas` : `${pos + 1}.ª aula`) : estadoTexto;
+    if (tipo !== "marcada" || inicio <= agora) return `<div class="bloco ${tipo}${extra}"><strong>${nome}</strong>${texto}</div>`;
+    return `<button class="bloco marcada${extra}" data-cancelar="${esc(m.id)}" title="Clica para cancelar"><strong>${nome}</strong>${texto}</button>`;
   }
   if (inicio <= agora) return `<div class="bloco passado"></div>`;
-  return `<button class="bloco" data-livre="${inicio}" aria-label="Marcar ${esc(dataEHora(inicio))}"></button>`;
+  const extra = apagado("livre", null) ? " apagado" : "";
+  return `<button class="bloco${extra}" data-livre="${inicio}" data-instrutor="${esc(instrutorId)}" aria-label="Marcar ${esc(dataEHora(inicio))} com ${esc(nomeDe(instrutorId))}"></button>`;
 }
 
 async function executar(acao, sucesso) {
@@ -130,6 +296,7 @@ async function executar(acao, sucesso) {
 /** Janela para marcar uma aula num bloco livre. Fica fora do #app para não desaparecer quando os dados mudam. */
 function abrirNovaMarcacao(instrutorId, inicio) {
   const doInstrutor = alunos().filter((a) => a.instrutorId === instrutorId && estaAtivo(a));
+  const cabem = seguidasLivres(instrutorId, inicio);
   const janela = document.createElement("dialog");
   janela.innerHTML = `
     <form method="dialog">
@@ -138,7 +305,13 @@ function abrirNovaMarcacao(instrutorId, inicio) {
       ${doInstrutor.length === 0 ? `<p class="erro">Este instrutor ainda não tem alunos.</p>` : `
       <label class="campo">Aluno
         <select id="aluno-marcacao">${doInstrutor.map((a) => `<option value="${esc(a.id)}">${esc(a.nome)}</option>`).join("")}</select>
-      </label>`}
+      </label>
+      ${cabem > 1 ? `
+      <label class="campo">Aulas
+        <select id="quantas-marcacao">
+          ${Array.from({ length: cabem }, (_, k) => k + 1).map((n) => `<option value="${n}">${n === 1 ? "1 aula" : `${n} seguidas`}</option>`).join("")}
+        </select>
+      </label>` : ""}`}
       <div class="botoes">
         <button class="botao secundario" value="cancelar">Cancelar</button>
         <button class="botao" value="marcar" ${doInstrutor.length === 0 ? "disabled" : ""}>Marcar</button>
@@ -148,9 +321,43 @@ function abrirNovaMarcacao(instrutorId, inicio) {
   janela.addEventListener("close", async () => {
     if (janela.returnValue === "marcar") {
       const alunoId = janela.querySelector("#aluno-marcacao").value;
-      await executar(() => marcar(alunoId, instrutorId, inicio), "Aula marcada");
+      const quantas = Number(janela.querySelector("#quantas-marcacao")?.value ?? 1);
+      await executar(() => marcar(alunoId, instrutorId, inicio, quantas), quantas > 1 ? `${quantas} aulas marcadas` : "Aula marcada");
     }
     janela.remove();
   });
   janela.showModal();
+}
+
+function hojeMeiaNoite() {
+  const d = new Date();
+  d.setHours(0, 0, 0, 0);
+  return d;
+}
+
+function mesmoDia(a, b) {
+  return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+}
+
+/** O primeiro dia aberto a partir de [d], a andar [passo] dias de cada vez (no máximo 2 semanas). */
+function proximoAberto(d, passo, aberto) {
+  let dia = new Date(d);
+  for (let i = 0; i < 14 && !aberto(dia); i++) dia = maisDias(dia, passo);
+  return aberto(dia) ? dia : new Date(d);
+}
+
+/** Data no formato do campo de data (AAAA-MM-DD), na hora local. */
+function dataIso(d) {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+
+/** Quantas aulas seguidas cabem a partir de [inicio] (blocos livres no mesmo dia, até ao máximo da escola). */
+function seguidasLivres(instrutorId, inicio) {
+  const dia = new Date(inicio);
+  const horas = horasDoDia(dia, definicoes().horario);
+  const ocupados = new Set(dados.marcacoes.filter((m) => m.instrutorId === instrutorId).map((m) => m.inicio));
+  let n = 0;
+  while (n < definicoes().maxSeguidas && horas.includes(dia.getHours() + n) && !ocupados.has(inicio + n * 3_600_000)) n++;
+  return Math.max(1, n);
 }

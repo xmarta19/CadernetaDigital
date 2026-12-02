@@ -28,6 +28,8 @@ import pt.cadernetadigital.app.model.Marcacao
 import pt.cadernetadigital.app.model.Prontidao
 import pt.cadernetadigital.app.model.Utilizador
 import pt.cadernetadigital.app.model.avaliarProntidao
+import pt.cadernetadigital.app.model.blocosSeguidos
+import pt.cadernetadigital.app.model.grupoSeguido
 import kotlin.time.Duration.Companion.seconds
 
 /** Um aluno do instrutor com as suas aulas e o resultado da regra "pronto para exame". */
@@ -62,10 +64,16 @@ data class InstrutorEstado(
     /** Blocos ocupados na agenda (marcados, pedidos ou já realizados). */
     val ocupados: Set<Long> get() = marcacoes.map { it.inicio }.toSet()
 
-    /** Uma marcação conta como registada se já está REALIZADA ou se há uma aula (mesmo pendente) com ela. */
-    fun registada(m: Marcacao): Boolean =
-        m.estado == EstadoMarcacao.REALIZADA ||
-            alunos.any { a -> a.aulas.any { it.marcacaoId == m.id } }
+    /**
+     * Uma marcação conta como registada se já está REALIZADA ou se há uma aula (mesmo pendente) com ela.
+     * Em aulas seguidas, o registo fica na primeira do grupo e vale para todas.
+     */
+    fun registada(m: Marcacao): Boolean {
+        if (m.estado == EstadoMarcacao.REALIZADA) return true
+        val grupo = grupoSeguido(m, marcacoes)
+        val posicao = grupo.indexOfFirst { it.id == m.id }
+        return alunos.any { a -> a.aulas.any { it.marcacaoId == grupo.first().id && posicao < it.numeroAulas } }
+    }
 }
 
 private data class Dados(val alunos: List<AlunoEntity>, val aulas: List<AulaEntity>, val marcacoes: List<MarcacaoEntity>)
@@ -168,28 +176,28 @@ class InstrutorViewModel(private val container: AppContainer) : ViewModel() {
         mensagem.value = null
     }
 
-    /** Marca uma aula na agenda do instrutor. As marcações precisam de rede. */
-    fun marcar(alunoId: String, inicio: Long, depois: (Boolean) -> Unit = {}) {
+    /** Marca uma aula (ou [quantas] aulas seguidas) na agenda do instrutor. As marcações precisam de rede. */
+    fun marcar(alunoId: String, inicio: Long, quantas: Int = 1, depois: (Boolean) -> Unit = {}) {
         val uid = instrutor?.uid ?: return
-        acaoComRede(sucesso = "Aula marcada", depois = depois) {
+        val agora = System.currentTimeMillis()
+        acaoComRede(sucesso = if (quantas == 1) "Aula marcada" else "$quantas aulas seguidas marcadas", depois = depois) {
             container.marcacoesFirestore.criar(
-                Marcacao(
-                    alunoId = alunoId,
-                    instrutorId = uid,
-                    inicio = inicio,
-                    estado = EstadoMarcacao.MARCADA,
-                    criadaPor = uid,
-                    criadoEm = System.currentTimeMillis(),
-                ),
+                blocosSeguidos(inicio, quantas).map { i ->
+                    Marcacao(alunoId, uid, i, EstadoMarcacao.MARCADA, criadaPor = uid, criadoEm = agora)
+                },
             )
         }
     }
 
-    fun aceitar(m: Marcacao) = acaoComRede("Pedido aceite") { container.marcacoesFirestore.aceitar(m.id) }
+    /** Aceita o pedido e, se forem aulas seguidas, os pedidos dos blocos a seguir. */
+    fun aceitar(m: Marcacao) = acaoComRede("Pedido aceite") {
+        container.marcacoesFirestore.aceitar(grupoSeguido(m, estado.value.marcacoes).map { it.id })
+    }
 
+    /** Cancela (ou recusa) a marcação e, se forem aulas seguidas, as do mesmo grupo. */
     fun cancelar(m: Marcacao) = acaoComRede(
         if (m.estado == EstadoMarcacao.PEDIDA) "Pedido recusado" else "Marcação cancelada",
-    ) { container.marcacoesFirestore.apagar(m.id) }
+    ) { container.marcacoesFirestore.apagar(grupoSeguido(m, estado.value.marcacoes).map { it.id }) }
 
     private fun acaoComRede(sucesso: String, depois: (Boolean) -> Unit = {}, acao: suspend () -> Unit) {
         if (!container.rede.temInternet()) {

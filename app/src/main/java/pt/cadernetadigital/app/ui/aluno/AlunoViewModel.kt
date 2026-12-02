@@ -26,6 +26,8 @@ import pt.cadernetadigital.app.model.Marcacao
 import pt.cadernetadigital.app.model.Prontidao
 import pt.cadernetadigital.app.model.Utilizador
 import pt.cadernetadigital.app.model.avaliarProntidao
+import pt.cadernetadigital.app.model.blocosSeguidos
+import pt.cadernetadigital.app.model.grupoSeguido
 import kotlin.time.Duration.Companion.seconds
 
 data class AlunoEstado(
@@ -93,8 +95,8 @@ class AlunoViewModel(private val container: AppContainer) : ViewModel() {
         mensagem.value = null
     }
 
-    /** Pede uma aula num bloco livre do seu instrutor. Fica PEDIDA até ser aceite. */
-    fun pedir(inicio: Long, depois: (Boolean) -> Unit) {
+    /** Pede uma aula (ou [quantas] aulas seguidas) ao seu instrutor. Fica PEDIDA até ser aceite. */
+    fun pedir(inicio: Long, quantas: Int, depois: (Boolean) -> Unit) {
         val a = aluno ?: return
         val instrutorId = a.instrutorId ?: run {
             mensagem.value = "Ainda não tens instrutor. Fala com a escola."
@@ -102,21 +104,19 @@ class AlunoViewModel(private val container: AppContainer) : ViewModel() {
             return
         }
         acaoComRede("Pedido enviado. O instrutor ou a secretaria vão confirmar.", depois) {
+            val agora = System.currentTimeMillis()
             container.marcacoesFirestore.criar(
-                Marcacao(
-                    alunoId = a.uid,
-                    instrutorId = instrutorId,
-                    inicio = inicio,
-                    estado = EstadoMarcacao.PEDIDA,
-                    criadaPor = a.uid,
-                    criadoEm = System.currentTimeMillis(),
-                ),
+                blocosSeguidos(inicio, quantas).map { i ->
+                    Marcacao(a.uid, instrutorId, i, EstadoMarcacao.PEDIDA, criadaPor = a.uid, criadoEm = agora)
+                },
             )
         }
     }
 
     fun cancelarPedido(m: Marcacao) =
-        acaoComRede("Pedido cancelado", {}) { container.marcacoesFirestore.apagar(m.id) }
+        acaoComRede("Pedido cancelado", {}) {
+            container.marcacoesFirestore.apagar(grupoSeguido(m, estado.value.marcacoes).map { it.id })
+        }
 
     private fun acaoComRede(sucesso: String, depois: (Boolean) -> Unit, acao: suspend () -> Unit) {
         if (!container.rede.temInternet()) {

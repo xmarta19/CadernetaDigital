@@ -18,6 +18,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import pt.cadernetadigital.app.model.EstadoMarcacao
 import pt.cadernetadigital.app.model.Marcacao
+import pt.cadernetadigital.app.model.grupoSeguido
 import pt.cadernetadigital.app.ui.dataEHora
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -65,12 +66,14 @@ private object RotasInstrutor {
     /** Os três separadores (Agenda, Alunos, Definições), lado a lado. */
     const val PRINCIPAL = "principal"
     const val FICHA = "ficha/{alunoId}"
-    const val REGISTAR = "registar/{alunoId}?marcacao={marcacao}&inicio={inicio}"
+    const val REGISTAR = "registar/{alunoId}?marcacao={marcacao}&inicio={inicio}&aulas={aulas}"
     const val MARCAR = "marcar?aluno={aluno}&inicio={inicio}"
 
     fun ficha(alunoId: String) = "ficha/$alunoId"
-    fun registar(alunoId: String, marcacao: Marcacao? = null) =
-        if (marcacao == null) "registar/$alunoId" else "registar/$alunoId?marcacao=${marcacao.id}&inicio=${marcacao.inicio}"
+    /** [aulas]: quantas aulas seguidas estão marcadas a partir de [marcacao] (contam todas num só registo). */
+    fun registar(alunoId: String, marcacao: Marcacao? = null, aulas: Int = 1) =
+        if (marcacao == null) "registar/$alunoId"
+        else "registar/$alunoId?marcacao=${marcacao.id}&inicio=${marcacao.inicio}&aulas=$aulas"
     fun marcar(alunoId: String? = null, inicio: Long? = null) =
         "marcar?aluno=${alunoId.orEmpty()}&inicio=${inicio ?: 0L}"
 }
@@ -126,7 +129,11 @@ fun InstrutorApp(aoSair: () -> Unit) {
                             estado,
                             aoMarcar = { inicio -> nav.navigate(RotasInstrutor.marcar(inicio = inicio)) },
                             aoAbrirFicha = { nav.navigate(RotasInstrutor.ficha(it)) },
-                            aoRegistar = { m -> nav.navigate(RotasInstrutor.registar(m.alunoId, m)) },
+                            aoRegistar = { m ->
+                                // Aulas seguidas: um só registo, a começar na primeira do grupo.
+                                val grupo = grupoSeguido(m, estado.marcacoes)
+                                nav.navigate(RotasInstrutor.registar(m.alunoId, grupo.first(), grupo.size))
+                            },
                             aoAceitar = instrutorVm::aceitar,
                             aoCancelar = { porCancelar = it },
                         )
@@ -183,6 +190,7 @@ fun InstrutorApp(aoSair: () -> Unit) {
                     navArgument("alunoId") { type = NavType.StringType },
                     navArgument("marcacao") { type = NavType.StringType; defaultValue = "" },
                     navArgument("inicio") { type = NavType.LongType; defaultValue = 0L },
+                    navArgument("aulas") { type = NavType.IntType; defaultValue = 1 },
                 ),
             ) { entrada ->
                 val alunoId = entrada.arguments?.getString("alunoId").orEmpty()
@@ -226,11 +234,6 @@ private fun DefinicoesScreen(
 
             Cartao(Modifier.fillMaxWidth()) {
                 Text("Gravação das aulas", style = MaterialTheme.typography.titleMedium)
-                Text(
-                    "Modo de demonstração para comparar as duas abordagens",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
                 SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                     listOf("A" to "A - Só online", "B" to "B - Offline-first").forEachIndexed { i, (modo, texto) ->
                         SegmentedButton(
@@ -240,11 +243,6 @@ private fun DefinicoesScreen(
                         ) { Text(texto) }
                     }
                 }
-                Text(
-                    if (estado.modo == "A") "Grava direto no Firestore. Sem rede, a gravação falha e aparece um aviso."
-                    else "Grava primeiro no telemóvel e envia para o Firestore quando houver rede, mesmo que a app seja fechada.",
-                    style = MaterialTheme.typography.bodyMedium,
-                )
                 HorizontalDivider(color = Contorno)
                 Row {
                     Text("Por sincronizar", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))

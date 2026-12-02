@@ -23,7 +23,8 @@ import pt.cadernetadigital.app.model.validarAula
 import java.util.UUID
 
 data class RegistoEstado(
-    val duracaoMin: Int? = 60,
+    /** Quantas aulas seguidas foram (1 a 3). A duração é este número vezes a duração de uma aula. */
+    val numeroAulas: Int = 1,
     /** competenciaId -> nota. Só as competências tocadas. */
     val notas: Map<Int, Int> = emptyMap(),
     val observacoes: String = "",
@@ -43,6 +44,8 @@ class RegistarAulaViewModel(
     /** Marcação de onde a aula veio (agenda), ou null se foi registada a partir da ficha. */
     private val marcacaoId: String?,
     inicioMarcado: Long?,
+    /** Aulas seguidas marcadas na agenda (1 se não veio da agenda). */
+    aulasMarcadas: Int,
     private val container: AppContainer,
 ) : ViewModel() {
 
@@ -56,14 +59,14 @@ class RegistarAulaViewModel(
 
     // Começa com 60 minutos, ou com a primeira duração rápida da escola se 60 não for uma delas.
     private val _estado = MutableStateFlow(
-        RegistoEstado(duracaoMin = container.definicoes.value.duracoes.let { if (60 in it) 60 else it.first() }),
+        RegistoEstado(numeroAulas = aulasMarcadas.coerceIn(1, container.definicoes.value.maxSeguidas)),
     )
     val estado: StateFlow<RegistoEstado> = _estado.asStateFlow()
 
     val inicio: Long get() = inicioAula
     val modo: String get() = container.lessonRepository.modo
 
-    fun escolherDuracao(min: Int) = _estado.update { it.copy(duracaoMin = min, erro = null) }
+    fun escolherAulas(n: Int) = _estado.update { it.copy(numeroAulas = n, erro = null) }
 
     /** Tocar na nota escolhida outra vez tira a avaliação dessa competência. */
     fun darNota(competenciaId: Int, nota: Int) = _estado.update {
@@ -76,7 +79,8 @@ class RegistarAulaViewModel(
     fun guardar(aulasDoAluno: List<Aula>) {
         val atual = _estado.value
         if (atual.aGuardar || atual.guardada) return
-        validarAula(atual.duracaoMin, atual.notas)?.let { erro ->
+        val definicoes = container.definicoes.value
+        validarAula(atual.numeroAulas, atual.notas, definicoes.maxSeguidas)?.let { erro ->
             _estado.update { it.copy(erro = erro) }
             return
         }
@@ -91,7 +95,8 @@ class RegistarAulaViewModel(
             alunoId = alunoId,
             instrutorId = instrutor.uid,
             data = inicioAula,
-            duracaoMin = atual.duracaoMin!!,
+            duracaoMin = atual.numeroAulas * definicoes.duracaoAula,
+            numeroAulas = atual.numeroAulas,
             avaliacoes = atual.notas,
             observacoes = atual.observacoes.trim(),
             criadoEm = System.currentTimeMillis(),
@@ -135,7 +140,8 @@ class RegistarAulaViewModel(
                 val alunoId = checkNotNull(args.get<String>("alunoId"))
                 val marcacaoId = args.get<String>("marcacao")?.takeIf { it.isNotBlank() }
                 val inicio = args.get<Long>("inicio")?.takeIf { it > 0 }
-                RegistarAulaViewModel(alunoId, marcacaoId, inicio, app.container)
+                val aulas = args.get<Int>("aulas") ?: 1
+                RegistarAulaViewModel(alunoId, marcacaoId, inicio, aulas, app.container)
             }
         }
     }

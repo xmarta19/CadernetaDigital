@@ -1,5 +1,5 @@
 // Resumo da escola: o que há para fazer, os números da semana e as médias por competência (sem notas individuais).
-import { dados, alunos, instrutores, pedidosPorResponder, estaAtivo } from "../app.js";
+import { dados, alunos, instrutores, gruposDePedidos, estaAtivo, definicoes } from "../app.js";
 import { esc, inicioDaSemana, maisDias, dataCurta, formatarMedia, COMPETENCIAS, DIA_MS } from "../util.js";
 import { barrasCompetencias, mediasDasEstatisticas } from "./comum.js";
 
@@ -11,7 +11,7 @@ export function paginaResumo(raiz) {
   const domingo = maisDias(new Date(segunda), 7).getTime();
   const daSemana = dados.marcacoes.filter((m) => m.inicio >= segunda && m.inicio < domingo);
   const prontos = listaAlunos.filter((a) => resumos.get(a.id)?.pronto);
-  const pedidos = pedidosPorResponder();
+  const pedidos = gruposDePedidos().map((g) => g[0]);
   const medias = mediasDasEstatisticas(dados.estatisticas);
   const agora = Date.now();
 
@@ -29,7 +29,8 @@ export function paginaResumo(raiz) {
       tarefas.push(["#calendario", `Marcar aula a ${a.nome}`, `Sem aulas há ${dias} dias e sem marcações futuras.`]);
     }
   }
-  const fraca = COMPETENCIAS.filter((c) => medias[c.id] !== null && medias[c.id] < 4)
+  const mediaMinima = definicoes().mediaMinima;
+  const fraca = COMPETENCIAS.filter((c) => medias[c.id] !== null && medias[c.id] < mediaMinima)
     .sort((x, y) => medias[x.id] - medias[y.id])[0];
 
   raiz.innerHTML = `
@@ -39,7 +40,7 @@ export function paginaResumo(raiz) {
 
     <section class="cartao">
       <h2>Para fazer</h2>
-      ${tarefas.length === 0 ? `<p class="nota">Nada pendente. Os pedidos dos alunos e os alunos sem aulas aparecem aqui.</p>` : `
+      ${tarefas.length === 0 ? `<p class="nota">Nada pendente.</p>` : `
       <ul class="tarefas">
         ${tarefas.map(([link, titulo, nota]) => `<li><a href="${link}"><span><strong>${esc(titulo)}</strong><small>${esc(nota)}</small></span><span aria-hidden="true">›</span></a></li>`).join("")}
       </ul>`}
@@ -58,7 +59,7 @@ export function paginaResumo(raiz) {
       <h2>Média por competência na escola</h2>
       <p class="nota" style="margin: -6px 0 14px">${fraca
         ? `A mais fraca é ${esc(fraca.nome)} (${formatarMedia(medias[fraca.id])}).`
-        : "Todas as competências avaliadas estão com média de 4 ou mais."} Calculado sem ler as notas de cada aluno. A linha marca o mínimo 4.</p>
+        : `Todas as competências avaliadas estão com média de ${formatarMedia(mediaMinima)} ou mais.`}</p>
       ${barrasCompetencias(medias)}
     </section>`;
 }

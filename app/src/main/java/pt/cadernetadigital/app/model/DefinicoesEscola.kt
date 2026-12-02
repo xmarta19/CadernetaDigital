@@ -20,8 +20,10 @@ data class DefinicoesEscola(
     val mediaMinima: Double = MEDIA_MINIMA,
     /** Dias em que a escola abre. Um dia que não está no mapa está fechado. */
     val horario: Map<DayOfWeek, HorarioDia> = HORARIO_PADRAO,
-    /** Durações rápidas no registo da aula, em minutos. */
-    val duracoes: List<Int> = DURACOES_AULA,
+    /** Duração de uma aula, em minutos. Aulas seguidas duram o dobro ou o triplo. */
+    val duracaoAula: Int = DURACAO_AULA,
+    /** Quantas aulas seguidas se podem marcar de uma vez (1 = não há aulas seguidas). */
+    val maxSeguidas: Int = MAX_SEGUIDAS,
 ) {
     companion object {
         /** Segunda a sexta das 9h às 19h, sábado das 9h às 13h, domingo fechado. */
@@ -42,7 +44,8 @@ data class DefinicoesEscola(
             minAvaliacoes: Number?,
             mediaMinima: Number?,
             horario: Map<*, *>?,
-            duracoes: List<*>?,
+            duracaoAula: Number?,
+            maxSeguidas: Number?,
         ): DefinicoesEscola {
             val padrao = DefinicoesEscola()
             val dias = horario?.mapNotNull { (chave, valor) ->
@@ -56,9 +59,8 @@ data class DefinicoesEscola(
                 minAvaliacoes = minAvaliacoes?.toInt()?.takeIf { it in 1..10 } ?: padrao.minAvaliacoes,
                 mediaMinima = mediaMinima?.toDouble()?.takeIf { it in 1.0..5.0 } ?: padrao.mediaMinima,
                 horario = dias?.takeIf { it.isNotEmpty() } ?: padrao.horario,
-                duracoes = duracoes?.mapNotNull { (it as? Number)?.toInt() }
-                    ?.filter { duracaoValida(it) }?.distinct()?.sorted()?.take(4)
-                    ?.takeIf { it.isNotEmpty() } ?: padrao.duracoes,
+                duracaoAula = duracaoAula?.toInt()?.takeIf { duracaoAulaValida(it) } ?: padrao.duracaoAula,
+                maxSeguidas = maxSeguidas?.toInt()?.takeIf { it in 1..3 } ?: padrao.maxSeguidas,
             )
         }
     }

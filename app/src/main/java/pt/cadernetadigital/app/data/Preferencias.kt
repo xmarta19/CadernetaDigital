@@ -2,7 +2,9 @@ package pt.cadernetadigital.app.data
 
 import android.content.Context
 import androidx.core.content.edit
+import pt.cadernetadigital.app.model.DURACAO_AULA
 import pt.cadernetadigital.app.model.DefinicoesEscola
+import pt.cadernetadigital.app.model.MAX_SEGUIDAS
 import pt.cadernetadigital.app.model.MEDIA_MINIMA
 import pt.cadernetadigital.app.model.MIN_AULAS
 import pt.cadernetadigital.app.model.MIN_AVALIACOES
@@ -50,7 +52,8 @@ class Preferencias(context: Context) {
         putFloat(DEF_MEDIA, d.mediaMinima.toFloat())
         // "1=9-19;6=9-13" (dia da semana = abre - fecha)
         putString(DEF_HORARIO, d.horario.entries.joinToString(";") { (dia, h) -> "${dia.value}=${h.abre}-${h.fecha}" })
-        putString(DEF_DURACOES, d.duracoes.joinToString(","))
+        putInt(DEF_DURACAO_AULA, d.duracaoAula)
+        putInt(DEF_MAX_SEGUIDAS, d.maxSeguidas)
     }
 
     /** Últimas definições da escola guardadas, ou as por omissão se ainda não houver. */
@@ -65,7 +68,8 @@ class Preferencias(context: Context) {
             minAvaliacoes = prefs.getInt(DEF_MIN_AVALIACOES, MIN_AVALIACOES),
             mediaMinima = prefs.getFloat(DEF_MEDIA, MEDIA_MINIMA.toFloat()).toDouble(),
             horario = horario,
-            duracoes = prefs.getString(DEF_DURACOES, "").orEmpty().split(",").mapNotNull { it.toIntOrNull() },
+            duracaoAula = prefs.getInt(DEF_DURACAO_AULA, DURACAO_AULA),
+            maxSeguidas = prefs.getInt(DEF_MAX_SEGUIDAS, MAX_SEGUIDAS),
         )
     }
 
@@ -80,7 +84,8 @@ class Preferencias(context: Context) {
         const val DEF_MIN_AVALIACOES = "defMinAvaliacoes"
         const val DEF_MEDIA = "defMediaMinima"
         const val DEF_HORARIO = "defHorario"
-        const val DEF_DURACOES = "defDuracoes"
+        const val DEF_DURACAO_AULA = "defDuracaoAula"
+        const val DEF_MAX_SEGUIDAS = "defMaxSeguidas"
         const val UID = "uid"
         const val NOME = "nome"
         const val PERFIL = "perfil"

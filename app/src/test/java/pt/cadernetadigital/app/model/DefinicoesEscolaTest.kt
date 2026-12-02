@@ -16,15 +16,16 @@ class DefinicoesEscolaTest {
             minAvaliacoes = 3L,
             mediaMinima = 3.5,
             horario = mapOf("1" to listOf(8L, 20L), "7" to listOf(10L, 12L)),
-            duracoes = listOf(90L, 50L, 60L, 60L),
+            duracaoAula = 50L,
+            maxSeguidas = 2L,
         )
         assertEquals(20, d.minAulas)
         assertEquals(3, d.minAvaliacoes)
         assertEquals(3.5, d.mediaMinima, 0.0)
         assertEquals(HorarioDia(8, 20), d.horario[DayOfWeek.MONDAY])
         assertEquals(HorarioDia(10, 12), d.horario[DayOfWeek.SUNDAY])
-        // 50 não é de 15 em 15, e o 60 repetido só conta uma vez
-        assertEquals(listOf(60, 90), d.duracoes)
+        assertEquals(50, d.duracaoAula)
+        assertEquals(2, d.maxSeguidas)
     }
 
     @Test
@@ -34,7 +35,8 @@ class DefinicoesEscolaTest {
             minAvaliacoes = 99,
             mediaMinima = 7,
             horario = mapOf("1" to listOf(19, 9), "9" to listOf(9, 10)),
-            duracoes = listOf(5),
+            duracaoAula = 7,
+            maxSeguidas = 5,
         )
         assertEquals(DefinicoesEscola(), d)
     }

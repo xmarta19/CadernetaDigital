@@ -12,7 +12,7 @@ export function paginaInstrutores(raiz) {
   const resumos = new Map(dados.resumos.map((r) => [r.id, r]));
 
   raiz.innerHTML = `
-    <div class="cabecalho"><div><h1>Instrutores</h1><p class="sub">Semana atual, ${BLOCOS_SEMANA} blocos de 1 hora por instrutor</p></div></div>
+    <div class="cabecalho"><div><h1>Instrutores</h1></div></div>
     ${instrutores().length === 0 ? `<p class="nota">Ainda não há instrutores.</p>` : ""}
     <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 20px">
       ${instrutores().map((i) => {
@@ -36,10 +36,10 @@ export function paginaInstrutores(raiz) {
             </div>
             <div class="barra"><div class="valor" style="width: ${Math.min(ocupacao, 100)}%"></div></div>
           </div>
-          <div class="grelha-numeros" style="grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px">
+          <div class="grelha-numeros" style="grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px">
             <div class="numero"><span>Aulas registadas</span><strong style="font-size: 22px">${est?.aulas ?? 0}</strong></div>
             <div class="numero"><span>Média dos alunos</span><strong style="font-size: 22px">${formatarMedia(mediaGeral)}</strong></div>
-            <div class="numero"><span>Mais fracas</span><small>${fracas.map((c) => `${esc(c.nome)} ${formatarMedia(medias[c.id])}`).join("<br>") || "-"}</small></div>
+            <div class="numero" style="grid-column: 1 / -1"><span>Mais fracas</span><small>${fracas.map((c) => `${esc(c.nome)} ${formatarMedia(medias[c.id])}`).join(" · ") || "-"}</small></div>
           </div>
           <div style="display: flex; flex-direction: column; gap: 6px">
             ${seus.map((a) => {

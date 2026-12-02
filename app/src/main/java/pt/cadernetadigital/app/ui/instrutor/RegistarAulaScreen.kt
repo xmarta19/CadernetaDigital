@@ -2,14 +2,8 @@ package pt.cadernetadigital.app.ui.instrutor
 
 import pt.cadernetadigital.app.ui.componentes.LocalDefinicoes
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.TextButton
-import androidx.compose.ui.text.style.TextAlign
-import pt.cadernetadigital.app.model.DURACAO_MAX
-import pt.cadernetadigital.app.model.DURACAO_MIN
-import pt.cadernetadigital.app.model.PASSO_DURACAO
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
@@ -131,9 +125,6 @@ fun RegistarAulaScreen(
         )
     }
 
-    // Duração fora das rápidas (45, 60, 90): mostra os botões de menos e mais.
-    var outraDuracao by rememberSaveable { mutableStateOf(estado.duracaoMin !in definicoes.duracoes) }
-
     val aTreinar = item?.let { competenciasATreinar(it.prontidao).filter { t -> t.emFalta } }
         .orEmpty().map { it.competencia.id }.toSet()
 
@@ -150,20 +141,24 @@ fun RegistarAulaScreen(
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Spacer(Modifier.height(10.dp))
-            Titulo("Duração")
-            Escolhas(
-                opcoes = definicoes.duracoes + OUTRA_DURACAO,
-                escolhida = if (outraDuracao) OUTRA_DURACAO else estado.duracaoMin,
-                texto = { if (it == OUTRA_DURACAO) "Outra" else "$it min" },
-                aoEscolher = { min ->
-                    outraDuracao = min == OUTRA_DURACAO
-                    if (min != OUTRA_DURACAO) viewModel.escolherDuracao(min)
-                },
-                descricao = "Duração",
-                emPilula = true,
-            )
-            if (outraDuracao) {
-                AcertarDuracao(estado.duracaoMin ?: 60, viewModel::escolherDuracao)
+            // Quantas aulas seguidas foram. A duração sai daí (a escola define a duração de uma aula).
+            Row(verticalAlignment = Alignment.Bottom) {
+                Titulo(if (definicoes.maxSeguidas > 1) "Aulas" else "Duração", Modifier.weight(1f))
+                Text(
+                    formatarDuracao(estado.numeroAulas * definicoes.duracaoAula),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (definicoes.maxSeguidas > 1) {
+                Escolhas(
+                    opcoes = (1..definicoes.maxSeguidas).toList(),
+                    escolhida = estado.numeroAulas,
+                    texto = { if (it == 1) "1 aula" else "$it seguidas" },
+                    aoEscolher = viewModel::escolherAulas,
+                    descricao = "Aulas",
+                    emPilula = true,
+                )
             }
 
             Spacer(Modifier.height(6.dp))
@@ -188,7 +183,6 @@ fun RegistarAulaScreen(
                 value = estado.observacoes,
                 onValueChange = viewModel::mudarObservacoes,
                 minLines = 3,
-                placeholder = { Text("Ex.: rotundas melhor, treinar a saída pela direita") },
                 shape = MaterialTheme.shapes.small,
                 colors = OutlinedTextFieldDefaults.colors(
                     unfocusedContainerColor = MaterialTheme.colorScheme.surface,
@@ -200,11 +194,6 @@ fun RegistarAulaScreen(
             if (sugestoes.isNotEmpty()) {
                 Spacer(Modifier.height(6.dp))
                 Titulo("Marcar a próxima aula")
-                Text(
-                    "Primeiros horários livres na tua agenda",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     sugestoes.forEach { s ->
                         FilterChip(
@@ -238,13 +227,6 @@ fun RegistarAulaScreen(
                         Text("Guardar aula", style = MaterialTheme.typography.titleMedium)
                     }
                 }
-                Text(
-                    if (viewModel.modo == "A") "Modo A: grava direto no servidor. Sem rede não grava."
-                    else "Modo B: fica no telemóvel e sincroniza quando houver rede.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.align(Alignment.CenterHorizontally),
-                )
             }
         }
     }
@@ -319,41 +301,6 @@ private val AmbarClaroBorda = androidx.compose.ui.graphics.Color(0xFFF1C9B5)
 @Composable
 private fun Titulo(texto: String, modifier: Modifier = Modifier) {
     Text(texto, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.secondary, modifier = modifier)
-}
-
-/** Valor do botão "Outra" na fila das durações (não é uma duração). */
-private const val OUTRA_DURACAO = -1
-
-/** Menos e mais para acertar a duração, de 15 em 15 minutos, entre 15 min e 4 h. */
-@Composable
-private fun AcertarDuracao(minutos: Int, aoMudar: (Int) -> Unit) {
-    val vibracao = LocalHapticFeedback.current
-    fun mudar(novo: Int) {
-        vibracao.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-        aoMudar(novo)
-    }
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        OutlinedButton(
-            onClick = { mudar(minutos - PASSO_DURACAO) },
-            enabled = minutos - PASSO_DURACAO >= DURACAO_MIN,
-            shape = FormaBotao,
-            modifier = Modifier.size(56.dp, 48.dp).semantics { contentDescription = "Menos 15 minutos" },
-            contentPadding = PaddingValues(0.dp),
-        ) { Icon(painterResource(R.drawable.ic_menos), contentDescription = null) }
-        Text(
-            formatarDuracao(minutos),
-            style = MaterialTheme.typography.titleMedium,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
-        )
-        OutlinedButton(
-            onClick = { mudar(minutos + PASSO_DURACAO) },
-            enabled = minutos + PASSO_DURACAO <= DURACAO_MAX,
-            shape = FormaBotao,
-            modifier = Modifier.size(56.dp, 48.dp).semantics { contentDescription = "Mais 15 minutos" },
-            contentPadding = PaddingValues(0.dp),
-        ) { Icon(painterResource(R.drawable.ic_mais), contentDescription = null) }
-    }
 }
 
 /** 75 -> "1 h 15 min", 45 -> "45 min", 120 -> "2 h". */

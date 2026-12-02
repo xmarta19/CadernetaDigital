@@ -27,7 +27,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import pt.cadernetadigital.app.model.HorarioEscola
 import pt.cadernetadigital.app.ui.componentes.BarraTopo
-import pt.cadernetadigital.app.ui.componentes.Bloco
+import pt.cadernetadigital.app.ui.componentes.EscolhaSeguidas
+import pt.cadernetadigital.app.ui.componentes.blocosParaMarcar
 import pt.cadernetadigital.app.ui.componentes.FaixaDias
 import pt.cadernetadigital.app.ui.componentes.GrelhaBlocos
 import pt.cadernetadigital.app.ui.componentes.diaCurto
@@ -36,29 +37,33 @@ import java.time.LocalDate
 
 /** O aluno escolhe um bloco livre do seu instrutor. O pedido fica à espera de confirmação. */
 @Composable
-fun PedirAulaScreen(estado: AlunoEstado, aoPedir: (inicio: Long, depois: (Boolean) -> Unit) -> Unit, aoVoltar: () -> Unit) {
+fun PedirAulaScreen(
+    estado: AlunoEstado,
+    aoPedir: (inicio: Long, quantas: Int, depois: (Boolean) -> Unit) -> Unit,
+    aoVoltar: () -> Unit,
+) {
     val agora = System.currentTimeMillis()
-    val horario = LocalDefinicoes.current.horario
+    val definicoes = LocalDefinicoes.current
+    val horario = definicoes.horario
     val dias = HorarioEscola.proximosDiasAbertos(LocalDate.now(HorarioEscola.ZONA), 6, horario)
     var diaEscolhido by rememberSaveable { mutableStateOf(dias.first().toEpochDay()) }
     var inicio by rememberSaveable { mutableStateOf<Long?>(null) }
     // remember e não rememberSaveable: ao rodar o ecrã, o pedido em curso já não consegue desligar este estado.
     var aEnviar by remember { mutableStateOf(false) }
+    var quantas by rememberSaveable { mutableStateOf(1) }
     // Se o dia guardado já passou (ecrã aberto de um dia para o outro), volta ao primeiro.
     val dia = LocalDate.ofEpochDay(diaEscolhido).takeIf { it in dias } ?: dias.first()
 
-    val blocos = HorarioEscola.horasDoDia(dia, horario).map { h ->
-        val i = HorarioEscola.inicioDoBloco(dia, h)
-        Bloco(i, "%02d:00".format(h), ocupado = i in estado.ocupados || i <= agora)
-    }
+    val blocos = blocosParaMarcar(dia, horario, estado.ocupados, agora, quantas)
 
     Column(Modifier.fillMaxSize()) {
-        BarraTopo("Pedir aula", subtitulo = "Com o teu instrutor, em blocos de 1 hora", aoVoltar = aoVoltar)
+        BarraTopo("Pedir aula", aoVoltar = aoVoltar)
         Column(
             Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             FaixaDias(dias, dia, aoEscolher = { diaEscolhido = it.toEpochDay(); inicio = null })
+            EscolhaSeguidas(definicoes.maxSeguidas, quantas) { quantas = it; inicio = null }
             Text(
                 "Horários - ${diaCurto(dia)}",
                 style = MaterialTheme.typography.titleSmall,
@@ -70,7 +75,8 @@ fun PedirAulaScreen(estado: AlunoEstado, aoPedir: (inicio: Long, depois: (Boolea
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 val escolhido = inicio
                 Text(
-                    if (escolhido != null) "Pedido: ${dataEHora(escolhido)}" else "Escolhe um horário livre",
+                    if (escolhido != null) "Pedido: ${dataEHora(escolhido)}" + (if (quantas > 1) " ($quantas aulas)" else "")
+                    else "Escolhe um horário livre",
                     style = MaterialTheme.typography.titleSmall,
                 )
                 Button(
@@ -79,7 +85,7 @@ fun PedirAulaScreen(estado: AlunoEstado, aoPedir: (inicio: Long, depois: (Boolea
                     onClick = {
                         if (escolhido != null) {
                             aEnviar = true
-                            aoPedir(escolhido) { ok ->
+                            aoPedir(escolhido, quantas) { ok ->
                                 aEnviar = false
                                 if (ok) aoVoltar()
                             }

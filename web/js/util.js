@@ -27,7 +27,8 @@ export const DEFINICOES_PADRAO = Object.freeze({
   minAvaliacoes: 2,
   mediaMinima: 4,
   horario: { 1: [9, 19], 2: [9, 19], 3: [9, 19], 4: [9, 19], 5: [9, 19], 6: [9, 13] },
-  duracoes: [45, 60, 90],
+  duracaoAula: 60, // minutos de uma aula
+  maxSeguidas: 3, // até 3 aulas seguidas, que contam como 3 aulas
 });
 
 /** Regra "pronto para exame" (igual à da app). aulas: [{ data, avaliacoes: { "6": 4 } }] */
@@ -45,7 +46,9 @@ export function avaliarProntidao(aulas, definicoes = DEFINICOES_PADRAO) {
   });
 
   const faltas = [];
-  const emFalta = Math.max(0, minAulas - aulas.length);
+  // Aulas seguidas contam todas: um registo de 2 aulas conta 2.
+  const feitas = aulas.reduce((s, a) => s + (a.numeroAulas ?? 1), 0);
+  const emFalta = Math.max(0, minAulas - feitas);
   if (emFalta === 1) faltas.push("Falta 1 aula");
   if (emFalta > 1) faltas.push(`Faltam ${emFalta} aulas`);
   for (const e of competencias) {
@@ -53,7 +56,7 @@ export function avaliarProntidao(aulas, definicoes = DEFINICOES_PADRAO) {
     else if (e.avaliacoes < minAvaliacoes) faltas.push(`${e.competencia.nome}: avaliada ${e.avaliacoes} ${e.avaliacoes === 1 ? "vez" : "vezes"} (mínimo ${minAvaliacoes})`);
     else if (!e.cumpre) faltas.push(`${e.competencia.nome}: média ${formatarMedia(e.media)}`);
   }
-  return { pronto: faltas.length === 0, aulasFeitas: aulas.length, minAulas, competencias, faltas };
+  return { pronto: faltas.length === 0, aulasFeitas: feitas, minAulas, competencias, faltas };
 }
 
 /** 3.666 -> "3,7" */
@@ -142,3 +145,18 @@ export function iniciais(nome) {
 }
 
 export const DIA_MS = 86_400_000;
+
+/**
+ * Aulas seguidas: as marcações do mesmo aluno, instrutor e estado em blocos encostados a [m],
+ * por ordem (a própria [m] incluída). Igual ao grupoSeguido da app.
+ */
+export function grupoSeguido(m, todas) {
+  const porInicio = new Map(todas
+    .filter((x) => x.alunoId === m.alunoId && x.instrutorId === m.instrutorId && x.estado === m.estado)
+    .map((x) => [x.inicio, x]));
+  let primeiro = m.inicio;
+  while (porInicio.has(primeiro - 3_600_000)) primeiro -= 3_600_000;
+  const grupo = [];
+  for (let i = primeiro; porInicio.has(i); i += 3_600_000) grupo.push(porInicio.get(i));
+  return grupo;
+}

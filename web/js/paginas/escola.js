@@ -9,14 +9,19 @@ const hora = (h) => `${String(h).padStart(2, "0")}:00`;
 
 export function paginaEscola(raiz, _parametro, estado) {
   // O formulário guarda o que está a ser escrito, para não se perder quando os dados mudam.
-  estado.form ??= copiar(definicoes());
+  // Enquanto o admin não mexer em nada, acompanha as definições guardadas: se a página abrir antes de
+  // elas chegarem do Firestore, os valores certos aparecem quando chegam (e não se gravam os de omissão por cima).
+  if (!estado.form || (!estado.editado && estado.fonte !== dados.definicoes)) {
+    estado.form = copiar(definicoes());
+    estado.fonte = dados.definicoes;
+  }
   const f = estado.form;
+  const editado = () => { estado.editado = true; };
 
   raiz.innerHTML = `
     <div class="cabecalho">
       <div>
         <h1>Escola</h1>
-        <p class="sub">Regras desta escola. Quando guardas, a app e o painel passam a usá-las logo.</p>
       </div>
     </div>
 
@@ -30,11 +35,10 @@ export function paginaEscola(raiz, _parametro, estado) {
           <label class="campo">Avaliações por competência
             <input id="d-min-avaliacoes" type="number" min="1" max="10" step="1" value="${esc(f.minAvaliacoes)}">
           </label>
-          <label class="campo">Média mínima (1 a 5)
+          <label class="campo">Média mínima das 3 últimas notas
             <input id="d-media" type="number" min="1" max="5" step="0.5" value="${esc(f.mediaMinima)}">
           </label>
         </div>
-        <p class="nota">Conta a média das 3 últimas notas de cada competência.</p>
       </section>
 
       <section class="cartao">
@@ -57,34 +61,41 @@ export function paginaEscola(raiz, _parametro, estado) {
       </section>
 
       <section class="cartao">
-        <h2>Durações rápidas</h2>
+        <h2>Aulas</h2>
         <div class="campos-linha">
-          ${[0, 1, 2, 3].map((i) => `
-          <label class="campo">${i + 1}.ª (minutos)
-            <input type="number" data-duracao="${i}" min="15" max="240" step="15" value="${esc(f.duracoes[i] ?? "")}">
-          </label>`).join("")}
+          <label class="campo">Duração de uma aula
+            <span class="com-unidade">
+              <input id="d-duracao" type="number" min="30" max="120" step="5" value="${esc(f.duracaoAula)}">
+              <span aria-hidden="true">min</span>
+            </span>
+          </label>
+          <label class="campo">Aulas seguidas
+            <select id="d-seguidas">
+              ${[[1, "Não"], [2, "Até 2 seguidas"], [3, "Até 3 seguidas"]].map(([n, t]) =>
+                `<option value="${n}" ${Number(f.maxSeguidas) === n ? "selected" : ""}>${t}</option>`).join("")}
+            </select>
+          </label>
         </div>
-        <p class="nota">Aparecem como botões no registo da aula. O instrutor pode sempre escolher outra.</p>
       </section>
 
       ${estado.erro ? `<p class="erro" role="alert">${esc(estado.erro)}</p>` : ""}
       <div class="botoes-fundo">
         <button class="botao principal" type="submit" ${estado.aGuardar ? "disabled" : ""}>Guardar definições</button>
-        ${dados.definicoes ? "" : `<span class="nota">Ainda estão os valores por omissão.</span>`}
       </div>
     </form>`;
 
   // Guarda cada alteração no estado do formulário
-  raiz.querySelector("#d-min-aulas").addEventListener("input", (e) => { f.minAulas = e.target.value; });
-  raiz.querySelector("#d-min-avaliacoes").addEventListener("input", (e) => { f.minAvaliacoes = e.target.value; });
-  raiz.querySelector("#d-media").addEventListener("input", (e) => { f.mediaMinima = e.target.value; });
-  raiz.querySelectorAll("[data-duracao]").forEach((c) =>
-    c.addEventListener("input", () => { f.duracoes[Number(c.dataset.duracao)] = c.value; }));
+  raiz.querySelector("#d-min-aulas").addEventListener("input", (e) => { f.minAulas = e.target.value; editado(); });
+  raiz.querySelector("#d-min-avaliacoes").addEventListener("input", (e) => { f.minAvaliacoes = e.target.value; editado(); });
+  raiz.querySelector("#d-media").addEventListener("input", (e) => { f.mediaMinima = e.target.value; editado(); });
+  raiz.querySelector("#d-duracao").addEventListener("input", (e) => { f.duracaoAula = e.target.value; editado(); });
+  raiz.querySelector("#d-seguidas").addEventListener("change", (e) => { f.maxSeguidas = e.target.value; editado(); });
   raiz.querySelectorAll("[data-aberto]").forEach((c) =>
     c.addEventListener("change", () => {
       const dia = c.dataset.aberto;
       if (c.checked) f.horario[dia] = [9, dia === "6" ? 13 : 19];
       else delete f.horario[dia];
+      editado();
       desenhar();
     }));
   raiz.querySelectorAll("[data-abre], [data-fecha]").forEach((s) =>
@@ -92,6 +103,7 @@ export function paginaEscola(raiz, _parametro, estado) {
       const dia = s.dataset.abre ?? s.dataset.fecha;
       const indice = s.dataset.abre ? 0 : 1;
       f.horario[dia][indice] = Number(s.value);
+      editado();
       desenhar();
     }));
 
@@ -105,6 +117,7 @@ export function paginaEscola(raiz, _parametro, estado) {
     try {
       await guardarDefinicoes(valores);
       estado.form = null; // volta a ler do Firestore
+      estado.editado = false;
       avisar("Definições guardadas");
     } catch (e) {
       console.warn(e);
@@ -121,7 +134,8 @@ function copiar(d) {
     minAvaliacoes: d.minAvaliacoes,
     mediaMinima: d.mediaMinima,
     horario: Object.fromEntries(Object.entries(d.horario).map(([k, v]) => [k, [...v]])),
-    duracoes: [...d.duracoes],
+    duracaoAula: d.duracaoAula,
+    maxSeguidas: d.maxSeguidas,
   };
 }
 
@@ -136,7 +150,8 @@ function validar(f) {
   const minAulas = Number(f.minAulas);
   const minAvaliacoes = Number(f.minAvaliacoes);
   const mediaMinima = Number(f.mediaMinima);
-  const duracoes = [...new Set(f.duracoes.filter((d) => d !== "" && d !== undefined && d !== null).map(Number))].sort((a, b) => a - b);
+  const duracaoAula = Number(f.duracaoAula);
+  const maxSeguidas = Number(f.maxSeguidas);
   const horario = Object.fromEntries(Object.entries(f.horario).map(([k, v]) => [k, [Number(v[0]), Number(v[1])]]));
 
   const erro =
@@ -145,9 +160,9 @@ function validar(f) {
         : !(mediaMinima >= 1 && mediaMinima <= 5) ? "A média mínima tem de ser entre 1 e 5."
           : Object.keys(horario).length === 0 ? "A escola tem de abrir pelo menos um dia."
             : Object.values(horario).some(([a, b]) => a >= b) ? "Em cada dia aberto, a hora de fecho tem de ser depois da de abertura."
-              : duracoes.length === 0 ? "Indica pelo menos uma duração rápida."
-                : duracoes.some((d) => !Number.isInteger(d) || d < 15 || d > 240 || d % 15 !== 0)
-                  ? "Cada duração tem de ser de 15 em 15 minutos, entre 15 e 240."
+              : !Number.isInteger(duracaoAula) || duracaoAula < 30 || duracaoAula > 120 || duracaoAula % 5 !== 0
+                ? "Uma aula tem de durar entre 30 e 120 minutos, de 5 em 5."
+                : ![1, 2, 3].includes(maxSeguidas) ? "Escolhe quantas aulas seguidas se podem marcar."
                   : null;
-  return { erro, valores: { minAulas, minAvaliacoes, mediaMinima, horario, duracoes } };
+  return { erro, valores: { minAulas, minAvaliacoes, mediaMinima, horario, duracaoAula, maxSeguidas } };
 }

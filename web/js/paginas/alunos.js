@@ -55,9 +55,7 @@ export function paginaAlunos(raiz, _parametro, estado) {
           </tbody>
         </table>
       </div>
-    </section>
-    ${eAdmin() ? `<p class="nota">Clica no nome para ver a ficha completa com as notas.</p>`
-      : `<p class="nota">As notas de cada aluno só estão visíveis para o instrutor, o próprio aluno e o admin.</p>`}`;
+    </section>`;
 
   const procurar = raiz.querySelector("#procurar");
   procurar.addEventListener("input", () => { estado.filtro = procurar.value; desenhar(); });

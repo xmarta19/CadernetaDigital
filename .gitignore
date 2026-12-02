@@ -30,6 +30,7 @@ keystore.properties
 *.pem
 *.p12
 
-# Dados de demonstracao (contas reais e de teste) e ambiente Python local
+# Dados de demonstracao
 scripts/contas-base.json
 .venv/
+__pycache__/

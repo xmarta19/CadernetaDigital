@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Logótipo da app: caderneta com um visto e um marcador laranja, num quadrado verde. Igual ao do painel. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="48"
+    android:viewportHeight="48">
+    <path
+        android:fillColor="#FF4F7D64"
+        android:pathData="M12,0h24a12,12 0,0 1,12 12v24a12,12 0,0 1,-12 12h-24a12,12 0,0 1,-12 -12v-24a12,12 0,0 1,12 -12z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M16,10h16a3,3 0,0 1,3 3v22a3,3 0,0 1,-3 3h-16a3,3 0,0 1,-3 -3v-22a3,3 0,0 1,3 -3z" />
+    <path
+        android:strokeColor="#FF4F7D64"
+        android:strokeWidth="1.5"
+        android:pathData="M17.5,10V38" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FF4F7D64"
+        android:strokeWidth="3"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M21,25l3.5,3.5l7,-8" />
+    <path
+        android:fillColor="#FFB4572A"
+        android:pathData="M28.5,8h4.5v10l-2.25,-2l-2.25,2z" />
+</vector>

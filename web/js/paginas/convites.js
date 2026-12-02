@@ -26,7 +26,6 @@ export function paginaConvites(raiz, _parametro, estado) {
     <div class="cabecalho">
       <div>
         <h1>Convites</h1>
-        <p class="sub">Quem entra com Google recebe um convite. Quem entra com email recebe um código para ativar a conta na app e escolher a password.</p>
       </div>
     </div>
 
@@ -58,7 +57,6 @@ export function paginaConvites(raiz, _parametro, estado) {
           </label>` : ""}
           ${estado.erro ? `<p class="erro" role="alert">${esc(estado.erro)}</p>` : ""}
           <button class="botao principal" type="submit" ${estado.aCriar ? "disabled" : ""}>${comEmail ? "Criar código" : "Criar convite"}</button>
-          ${eAdmin() ? "" : `<p class="nota">Só o admin pode convidar secretarias e admins.</p>`}
         </form>
       </section>
 
@@ -67,7 +65,7 @@ export function paginaConvites(raiz, _parametro, estado) {
           <table>
             <thead><tr><th>Email</th><th>Nome</th><th>Perfil</th><th>Instrutor</th><th>Estado</th><th></th></tr></thead>
             <tbody>
-              ${linhas.length === 0 ? `<tr><td colspan="6" class="nota">Ninguém à espera de entrar. Quem já entrou está nos Alunos e nos Instrutores.</td></tr>` : ""}
+              ${linhas.length === 0 ? `<tr><td colspan="6" class="nota">Não há convites nem códigos por usar.</td></tr>` : ""}
               ${linhas.map((c) => {
                 const podeApagar = eAdmin() || c.role === "aluno" || c.role === "instrutor";
                 if (c.tipo === "email") {

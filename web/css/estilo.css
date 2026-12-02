@@ -61,12 +61,11 @@ button, input, select { font: inherit; }
   display: flex;
   flex-direction: column;
   gap: 24px;
+  /* Fica preso ao ecrã: o nome e o sair estão sempre em baixo, mesmo em páginas compridas. */
+  position: sticky; top: 0; height: 100vh; overflow-y: auto; align-self: flex-start;
 }
 .marca { display: flex; align-items: center; gap: 10px; padding: 0 8px; font-weight: 600; }
-.logo {
-  width: 32px; height: 32px; border-radius: 10px; background: var(--verde);
-  display: grid; place-items: center;
-}
+.logo { width: 32px; height: 32px; display: block; flex-shrink: 0; }
 .menu nav { display: flex; flex-direction: column; gap: 4px; }
 .menu nav a {
   display: flex; align-items: center; gap: 10px; height: 40px; padding: 0 10px;
@@ -81,6 +80,15 @@ button, input, select { font: inherit; }
 }
 .quem { margin-top: auto; display: flex; align-items: center; gap: 10px; padding: 8px; }
 .quem small { color: var(--texto-2); display: block; }
+.quem > div { flex: 1; min-width: 0; }
+/* O menu é verde claro, como o avatar: no menu o avatar fica branco com contorno verde. */
+.quem .avatar { background: var(--superficie); border: 1.5px solid var(--verde); }
+/* Sair: só uma seta ao lado do nome (pede confirmação). */
+.sair {
+  width: 36px; height: 36px; border-radius: 10px; border: 1px solid transparent; background: transparent;
+  color: var(--texto-2); display: grid; place-items: center; cursor: pointer; flex-shrink: 0;
+}
+.sair:hover { color: var(--texto); border-color: var(--contorno-forte); background: var(--superficie); }
 
 .conteudo {
   flex: 999 1 560px; min-width: 0;
@@ -90,6 +98,9 @@ button, input, select { font: inherit; }
 .cabecalho { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; }
 .cabecalho .sub { color: var(--texto-2); margin-top: 4px; }
 .cabecalho .acoes { margin-left: auto; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+/* Rótulos ao lado do campo (ex.: "Ir para") numa linha só */
+.cabecalho .acoes .campo { white-space: nowrap; }
+.cabecalho .acoes .campo input, .cabecalho .acoes .campo select { width: auto; height: 34px; border-radius: 10px; font-size: 13px; }
 
 /* Componentes */
 .cartao { background: var(--superficie); border: 1px solid var(--contorno); border-radius: var(--raio); padding: 16px 18px; }
@@ -111,6 +122,9 @@ button, input, select { font: inherit; }
 .botao.principal { background: var(--laranja); }
 .botao.secundario { background: var(--superficie); color: var(--texto); border: 1px solid var(--contorno-forte); }
 .botao.perigo { background: var(--superficie); color: var(--erro); border: 1px solid var(--contorno-forte); }
+/* Ação destrutiva que se repete em listas: discreta, só fica vermelha ao passar o rato. */
+.botao.discreto { background: transparent; color: var(--texto-2); border: 1px solid transparent; font-weight: 500; }
+.botao.discreto:hover { color: var(--erro); border-color: var(--contorno-forte); background: var(--superficie); }
 .botao.pequeno { height: 34px; padding: 0 14px; font-size: 13px; }
 .botao.largo { width: 100%; height: 50px; }
 
@@ -157,6 +171,7 @@ fieldset.entrada label:has(input:focus-visible) { outline: 3px solid var(--verde
 table { width: 100%; border-collapse: collapse; }
 th, td { text-align: left; padding: 12px 16px; border-bottom: 1px solid var(--contorno); white-space: nowrap; }
 th { font-size: 12px; font-weight: 600; color: var(--texto-2); background: #fafafb; }
+td { font-size: 14px; }
 td a { color: var(--texto); font-weight: 600; text-decoration: none; }
 td a:hover { text-decoration: underline; }
 
@@ -166,7 +181,7 @@ td a:hover { text-decoration: underline; }
 .barra-linha .topo .abaixo { color: var(--laranja-texto); font-weight: 700; }
 .barra { position: relative; height: 8px; border-radius: 4px; background: var(--contorno); }
 .barra .valor { position: absolute; inset: 0 auto 0 0; border-radius: 4px; background: var(--verde); }
-.barra .valor.abaixo { background: var(--laranja); }
+.barra .valor.abaixo { background: #b9c9bd; }
 .barra .minimo { position: absolute; left: 80%; top: -3px; width: 2px; height: 14px; background: var(--texto); border-radius: 1px; }
 
 /* Calendário semanal */
@@ -186,7 +201,13 @@ button.bloco:hover { border-color: var(--verde); color: var(--verde); }
 .bloco.marcada { background: var(--verde-claro); color: var(--verde-escuro); border-color: #b9cfc0; }
 .bloco.pedida { background: var(--laranja-claro); color: var(--laranja-texto); border: 1px dashed var(--laranja-borda); }
 .bloco.realizada { background: var(--variante); color: var(--texto-corpo); }
-.bloco.fechado, .bloco.passado { background: var(--variante); border-color: var(--variante); color: #6b7280; }
+/* Já passou: cinzento claro e sem contorno, para não parecer livre */
+.bloco.passado { background: #f4f5f3; border: 1px solid #f4f5f3; }
+/* Livre: ao passar o rato mostra que se pode marcar */
+button.bloco[data-livre] { align-items: center; justify-content: center; }
+button.bloco[data-livre]::after { content: "+ Marcar"; font-size: 12px; font-weight: 600; color: var(--verde); opacity: 0; }
+button.bloco[data-livre]:hover::after, button.bloco[data-livre]:focus-visible::after { opacity: 1; }
+.bloco.fechado, .legenda i.fechado { background: repeating-linear-gradient(135deg, var(--variante) 0 6px, var(--superficie) 6px 12px); border: 1px solid var(--contorno); }
 .legenda { display: flex; flex-wrap: wrap; gap: 16px; font-size: 12px; color: var(--texto-corpo); margin-bottom: 12px; }
 .legenda i { display: inline-block; width: 12px; height: 12px; border-radius: 4px; vertical-align: -2px; margin-right: 6px; }
 
@@ -209,7 +230,7 @@ dialog .botoes { display: flex; justify-content: flex-end; gap: 8px; }
 
 /* Ecrãs estreitos: o menu passa para cima */
 @media (max-width: 760px) {
-  .menu { max-width: none; border-right: 0; border-bottom: 1px solid var(--contorno); }
+  .menu { max-width: none; border-right: 0; border-bottom: 1px solid var(--contorno); position: static; height: auto; }
   .menu nav { flex-direction: row; flex-wrap: wrap; }
   .quem { margin-top: 0; }
   .conteudo { padding: 18px; }
@@ -238,10 +259,53 @@ p, .nota, .sub, .tarefas small { max-width: 70ch; }
 /* Página Escola (definições) */
 form.definicoes { display: flex; flex-direction: column; gap: 20px; max-width: 760px; }
 form.definicoes .cartao { display: flex; flex-direction: column; gap: 14px; }
-.campos-linha { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 14px; }
+/* Os campos alinham-se por baixo, mesmo que um rótulo ocupe duas linhas. */
+.campos-linha { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 14px; align-items: end; }
+/* Campo com a unidade escrita dentro, à direita (ex.: "60 min") */
+.com-unidade { position: relative; display: block; }
+.com-unidade input { padding-right: 48px; appearance: textfield; -moz-appearance: textfield; }
+.com-unidade input::-webkit-inner-spin-button, .com-unidade input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+.com-unidade > span { position: absolute; right: 14px; top: 50%; transform: translateY(-50%); color: var(--texto-2); font-weight: 400; pointer-events: none; }
 table.horario { width: auto; }
 table.horario td, table.horario th { padding: 8px 16px 8px 0; }
 table.horario input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--verde); }
 table.horario select { height: 38px; padding: 0 10px; border: 1px solid var(--contorno-forte); border-radius: 10px; background: var(--superficie); color: var(--texto); }
 table.horario select:disabled { opacity: 0.45; }
 .botoes-fundo { display: flex; align-items: center; gap: 14px; }
+
+/* Calendário: faixa dos dias a toda a largura, com setas dos lados */
+.faixa-dias { display: grid; gap: 6px; margin-bottom: 14px; }
+.faixa-dias button {
+  min-height: 64px; border-radius: 12px; border: 1px solid var(--contorno); background: var(--superficie);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; cursor: pointer; color: var(--texto);
+}
+.faixa-dias button span { font-size: 12px; color: var(--texto-2); }
+.faixa-dias button strong { font-size: 16px; }
+.faixa-dias button em { font-style: normal; font-size: 11px; color: var(--texto-2); }
+.faixa-dias button em.pedidos { color: var(--laranja-texto); font-weight: 600; }
+.faixa-dias button:hover { border-color: var(--verde); }
+.faixa-dias button.escolhido { background: var(--verde); border-color: var(--verde); color: #fff; }
+.faixa-dias button.escolhido span, .faixa-dias button.escolhido em { color: #fff; }
+.faixa-dias .seta { font-size: 18px; color: var(--texto-2); }
+
+/* Calendário: filtros */
+.filtros { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding: 10px; margin-bottom: 14px; background: var(--variante); border-radius: 12px; }
+.filtros .opcoes { display: flex; gap: 4px; }
+.filtros .opcoes button { height: 32px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--contorno-forte); background: var(--superficie); cursor: pointer; font-size: 13px; }
+.filtros .opcoes button.escolhido { background: var(--verde); border-color: var(--verde); color: #fff; font-weight: 600; }
+.filtros input[type="search"] { height: 32px; padding: 0 10px; border: 1px solid var(--contorno-forte); border-radius: 8px; min-width: 180px; font-size: 13px; }
+.escolher-instrutores { position: relative; font-size: 13px; }
+.escolher-instrutores summary { height: 32px; display: flex; align-items: center; padding: 0 10px; border: 1px solid var(--contorno-forte); border-radius: 8px; background: var(--superficie); cursor: pointer; list-style: none; }
+.escolher-instrutores[open] > div {
+  position: absolute; z-index: 5; top: 38px; left: 0; min-width: 220px; max-height: 280px; overflow-y: auto;
+  background: var(--superficie); border: 1px solid var(--contorno); border-radius: 10px; padding: 8px; display: flex; flex-direction: column; gap: 6px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.08);
+}
+.escolher-instrutores label, .so-com-aulas { display: flex; align-items: center; gap: 6px; font-size: 13px; cursor: pointer; }
+.escolher-instrutores input, .so-com-aulas input { accent-color: var(--verde); }
+
+/* Blocos que não correspondem aos filtros */
+.bloco.apagado { opacity: 0.25; pointer-events: none; }
+
+/* Muitos instrutores: as horas ficam fixas e as colunas deslizam para o lado */
+.semana .hora, .semana > span:first-child { position: sticky; left: 0; z-index: 2; background: var(--superficie); }

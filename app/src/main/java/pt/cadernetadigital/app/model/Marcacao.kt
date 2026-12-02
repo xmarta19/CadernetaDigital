@@ -26,3 +26,25 @@ data class Marcacao(
         fun idMarcacao(instrutorId: String, inicio: Long): String = "${instrutorId}_$inicio"
     }
 }
+
+/** Um bloco da agenda, em milissegundos. */
+private const val BLOCO_MS = HorarioEscola.DURACAO_BLOCO_MIN * 60_000L
+
+/**
+ * Aulas seguidas: as marcações do mesmo aluno, instrutor e estado em blocos encostados a [m],
+ * por ordem (a própria [m] incluída). Uma marcação sozinha devolve só ela (função pura, com testes).
+ */
+fun grupoSeguido(m: Marcacao, todas: List<Marcacao>): List<Marcacao> {
+    val porInicio = todas
+        .filter { it.alunoId == m.alunoId && it.instrutorId == m.instrutorId && it.estado == m.estado }
+        .associateBy { it.inicio }
+    var primeiro = m.inicio
+    while (porInicio.containsKey(primeiro - BLOCO_MS)) primeiro -= BLOCO_MS
+    return generateSequence(primeiro) { it + BLOCO_MS }
+        .takeWhile { porInicio.containsKey(it) }
+        .map { porInicio.getValue(it) }
+        .toList()
+}
+
+/** Inícios dos [quantas] blocos seguidos a partir de [inicio]. */
+fun blocosSeguidos(inicio: Long, quantas: Int): List<Long> = (0 until quantas).map { inicio + it * BLOCO_MS }

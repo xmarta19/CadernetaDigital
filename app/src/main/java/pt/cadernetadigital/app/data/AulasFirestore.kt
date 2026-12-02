@@ -9,6 +9,8 @@ import kotlinx.coroutines.tasks.await
 import pt.cadernetadigital.app.model.Aula
 import pt.cadernetadigital.app.model.DefinicoesEscola
 import pt.cadernetadigital.app.model.EstatisticasInstrutor
+import pt.cadernetadigital.app.model.HorarioEscola
+import pt.cadernetadigital.app.model.Marcacao
 import pt.cadernetadigital.app.model.ResumoAluno
 import pt.cadernetadigital.app.model.novoResumo
 import pt.cadernetadigital.app.model.somarEstatisticas
@@ -17,6 +19,9 @@ import pt.cadernetadigital.app.model.somarEstatisticas
  * Acesso às aulas no Firestore (`lessons`), aos resumos (`resumos`) e às estatísticas (`estatisticas`).
  * Usado pelas duas abordagens: a A chama-o logo, a B chama-o a partir do Worker.
  */
+/** Um bloco da agenda (1 hora), em milissegundos. */
+private const val BLOCO_MS = HorarioEscola.DURACAO_BLOCO_MIN * 60_000L
+
 class AulasFirestore(
     private val db: FirebaseFirestore,
     /** Regras da escola atuais, para calcular "pronto para exame" no resumo. */
@@ -64,10 +69,13 @@ class AulasFirestore(
             if (t.get(refAula).exists()) return@runTransaction false
             val resumoAntes = paraResumo(t.get(refResumo))
             val estatisticasAntes = paraEstatisticas(t.get(refEstatisticas))
-            // Se a aula veio da agenda, a marcação passa a REALIZADA (se ainda existir e estiver marcada).
-            val refMarcacao = aula.marcacaoId?.let { db.collection("marcacoes").document(it) }
-            val marcacaoPorFechar = refMarcacao?.let { t.get(it) }
-                ?.takeIf { it.exists() && it.getString("estado") == "MARCADA" }
+            // Se a aula veio da agenda, as marcações passam a REALIZADA: a primeira e, se forem aulas seguidas,
+            // as dos blocos a seguir do mesmo aluno (se ainda existirem e estiverem marcadas).
+            val marcacoesPorFechar = if (aula.marcacaoId == null) emptyList() else
+                (0 until aula.numeroAulas)
+                    .map { k -> db.collection("marcacoes").document(Marcacao.idMarcacao(aula.instrutorId, aula.data + k * BLOCO_MS)) }
+                    .map { t.get(it) }
+                    .filter { it.exists() && it.getString("estado") == "MARCADA" && it.getString("alunoId") == aula.alunoId }
 
             val todas = aulasDoAluno.filter { it.id != aula.id } + aula
             val resumo = novoResumo(resumoAntes, aula, todas, definicoes())
@@ -94,8 +102,8 @@ class AulasFirestore(
                     "ultimaAulaId" to est.ultimaAulaId,
                 ),
             )
-            if (marcacaoPorFechar != null) {
-                t.update(marcacaoPorFechar.reference, mapOf("estado" to "REALIZADA", "lessonId" to aula.id))
+            marcacoesPorFechar.forEach { m ->
+                t.update(m.reference, mapOf("estado" to "REALIZADA", "lessonId" to aula.id))
             }
             true
         }.await()
@@ -112,6 +120,7 @@ class AulasFirestore(
         "observacoes" to aula.observacoes,
         "criadoEm" to aula.criadoEm,
         "marcacaoId" to aula.marcacaoId,
+        "numeroAulas" to aula.numeroAulas,
     )
 
     private fun paraAula(doc: DocumentSnapshot): Aula? {
@@ -131,6 +140,7 @@ class AulasFirestore(
             observacoes = doc.getString("observacoes") ?: "",
             criadoEm = doc.getLong("criadoEm") ?: 0L,
             marcacaoId = doc.getString("marcacaoId"),
+            numeroAulas = doc.getLong("numeroAulas")?.toInt()?.coerceIn(1, 3) ?: 1,
         )
     }
 

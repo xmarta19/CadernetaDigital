@@ -1,21 +1,36 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Volante, o mesmo símbolo do login. Cabe na zona segura do ícone adaptável (66 dp ao centro). -->
+<!-- Caderneta com um visto e um marcador laranja (o mesmo símbolo do login e do painel).
+     Desenhada numa grelha de 48 e aumentada 1,5 vezes, para caber na zona segura do ícone adaptável. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
     <group
-        android:scaleX="1.9"
-        android:scaleY="1.9"
-        android:translateX="31.2"
-        android:translateY="31.2">
+        android:scaleX="1.5"
+        android:scaleY="1.5"
+        android:translateX="18"
+        android:translateY="18">
+        <!-- página -->
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M16,10h16a3,3 0,0 1,3 3v22a3,3 0,0 1,-3 3h-16a3,3 0,0 1,-3 -3v-22a3,3 0,0 1,3 -3z" />
+        <!-- lombada -->
+        <path
+            android:strokeColor="#FF4F7D64"
+            android:strokeWidth="1.5"
+            android:pathData="M17.5,10V38" />
+        <!-- visto -->
         <path
             android:fillColor="#00000000"
-            android:strokeColor="#FFFFFFFF"
-            android:strokeWidth="2"
+            android:strokeColor="#FF4F7D64"
+            android:strokeWidth="3"
             android:strokeLineCap="round"
             android:strokeLineJoin="round"
-            android:pathData="M3,12a9,9 0,1 0,18 0a9,9 0,1 0,-18 0zM9.5,12a2.5,2.5 0,1 0,5 0a2.5,2.5 0,1 0,-5 0zM3.5,10.5L9.6,11.4M14.4,11.4L20.5,10.5M12,14.5V21" />
+            android:pathData="M21,25l3.5,3.5l7,-8" />
+        <!-- marcador -->
+        <path
+            android:fillColor="#FFB4572A"
+            android:pathData="M28.5,8h4.5v10l-2.25,-2l-2.25,2z" />
     </group>
 </vector>

@@ -70,22 +70,12 @@ fun AlunoProgressoScreen(estado: AlunoEstado, aoAbrirCompetencia: (Int) -> Unit)
                         )
                     }
                     BarraProgresso(p.aulasFeitas.toFloat() / p.minAulas, altura = 8.dp)
-                    Text(
-                        "Mínimo definido pela escola: ${p.minAulas} aulas",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
                 }
 
                 CartaoProntidao(estado)
 
                 Cartao(Modifier.fillMaxWidth()) {
                     Text("Média por competência", style = MaterialTheme.typography.titleMedium)
-                    Text(
-                        "Média das 3 últimas avaliações. A linha marca o mínimo 4. Toca numa competência para ver a evolução.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
                     p.competencias.forEach { c ->
                         LinhaGrafico(c, aoAbrir = { aoAbrirCompetencia(c.competencia.id) })
                     }

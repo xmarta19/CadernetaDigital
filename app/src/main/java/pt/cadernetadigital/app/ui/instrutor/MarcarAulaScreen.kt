@@ -29,7 +29,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import pt.cadernetadigital.app.model.HorarioEscola
 import pt.cadernetadigital.app.ui.componentes.BarraTopo
-import pt.cadernetadigital.app.ui.componentes.Bloco
+import pt.cadernetadigital.app.ui.componentes.EscolhaSeguidas
+import pt.cadernetadigital.app.ui.componentes.blocosParaMarcar
 import pt.cadernetadigital.app.ui.componentes.FaixaDias
 import pt.cadernetadigital.app.ui.componentes.GrelhaBlocos
 import pt.cadernetadigital.app.ui.componentes.diaCurto
@@ -44,12 +45,13 @@ fun MarcarAulaScreen(
     estado: InstrutorEstado,
     alunoInicial: String?,
     inicioInicial: Long?,
-    aoMarcar: (alunoId: String, inicio: Long, depois: (Boolean) -> Unit) -> Unit,
+    aoMarcar: (alunoId: String, inicio: Long, quantas: Int, depois: (Boolean) -> Unit) -> Unit,
     aoVoltar: () -> Unit,
 ) {
     val agora = System.currentTimeMillis()
     val hoje = LocalDate.now(HorarioEscola.ZONA)
-    val horario = LocalDefinicoes.current.horario
+    val definicoes = LocalDefinicoes.current
+    val horario = definicoes.horario
     val dias = HorarioEscola.proximosDiasAbertos(hoje, 6, horario)
     val diaInicial = inicioInicial?.let { Instant.ofEpochMilli(it).atZone(HorarioEscola.ZONA).toLocalDate() } ?: dias.first()
 
@@ -58,12 +60,10 @@ fun MarcarAulaScreen(
     var inicio by rememberSaveable { mutableStateOf(inicioInicial) }
     // remember e não rememberSaveable: ao rodar o ecrã, a marcação em curso já não consegue desligar este estado.
     var aMarcar by remember { mutableStateOf(false) }
+    var quantas by rememberSaveable { mutableStateOf(1) }
     val dia = LocalDate.ofEpochDay(diaEscolhido).takeIf { it in dias } ?: dias.first()
 
-    val blocos = HorarioEscola.horasDoDia(dia, horario).map { h ->
-        val i = HorarioEscola.inicioDoBloco(dia, h)
-        Bloco(i, "%02d:00".format(h), ocupado = i in estado.ocupados || i <= agora)
-    }
+    val blocos = blocosParaMarcar(dia, horario, estado.ocupados, agora, quantas)
 
     Column(Modifier.fillMaxSize()) {
         BarraTopo("Marcar aula", aoVoltar = aoVoltar)
@@ -74,6 +74,11 @@ fun MarcarAulaScreen(
             // Dia e horário primeiro: têm sempre o mesmo tamanho. A lista de alunos cresce, por isso fica no fim.
             Text("Dia", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.secondary)
             FaixaDias(dias, dia, aoEscolher = { diaEscolhido = it.toEpochDay(); inicio = null })
+
+            if (definicoes.maxSeguidas > 1) {
+                Text("Aulas", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.secondary)
+                EscolhaSeguidas(definicoes.maxSeguidas, quantas) { quantas = it; inicio = null }
+            }
 
             Text("Horário - ${diaCurto(dia)}", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.secondary)
             GrelhaBlocos(blocos, inicio, aoEscolher = { inicio = it }, colunas = 4)
@@ -97,7 +102,8 @@ fun MarcarAulaScreen(
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 val escolhido = inicio
                 Text(
-                    if (alunoId != null && escolhido != null) "${estado.nomeDoAluno(alunoId!!)} - ${dataEHora(escolhido)}"
+                    if (alunoId != null && escolhido != null)
+                        "${estado.nomeDoAluno(alunoId!!)} - ${dataEHora(escolhido)}" + if (quantas > 1) " ($quantas aulas)" else ""
                     else "Escolhe o aluno e o horário",
                     style = MaterialTheme.typography.titleSmall,
                 )
@@ -107,7 +113,7 @@ fun MarcarAulaScreen(
                         val a = alunoId
                         if (a != null && escolhido != null) {
                             aMarcar = true
-                            aoMarcar(a, escolhido) { ok ->
+                            aoMarcar(a, escolhido, quantas) { ok ->
                                 aMarcar = false
                                 if (ok) aoVoltar()
                             }
@@ -117,7 +123,7 @@ fun MarcarAulaScreen(
                     modifier = Modifier.fillMaxWidth().height(54.dp),
                 ) {
                     if (aMarcar) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.5.dp)
-                    else Text("Marcar aula", style = MaterialTheme.typography.titleMedium)
+                    else Text(if (quantas == 1) "Marcar aula" else "Marcar $quantas aulas", style = MaterialTheme.typography.titleMedium)
                 }
             }
         }

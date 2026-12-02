@@ -3,7 +3,7 @@ import {
   auth, db, onAuthStateChanged, signInWithEmailAndPassword, signInWithPopup, GoogleAuthProvider, signOut,
   doc, getDoc, collection, onSnapshot, writeBatch,
 } from "./firebase.js";
-import { esc, iniciais, DEFINICOES_PADRAO } from "./util.js";
+import { esc, iniciais, DEFINICOES_PADRAO, grupoSeguido } from "./util.js";
 import { paginaResumo } from "./paginas/resumo.js";
 import { paginaCalendario } from "./paginas/calendario.js";
 import { paginaAlunos } from "./paginas/alunos.js";
@@ -40,6 +40,18 @@ export const alunos = () => dados.users.filter((u) => u.role === "aluno").sort((
 export const instrutores = () => dados.users.filter((u) => u.role === "instrutor").sort((a, b) => a.nome.localeCompare(b.nome));
 /** Perfil com acesso (a escola pode desativar alguém sem apagar os dados). */
 export const estaAtivo = (u) => u?.ativo !== false;
+/** Pedidos por responder agrupados (aulas seguidas contam como um pedido). Cada grupo é uma lista. */
+export const gruposDePedidos = () => {
+  const vistos = new Set();
+  const grupos = [];
+  for (const m of pedidosPorResponder()) {
+    if (vistos.has(m.id)) continue;
+    const g = grupoSeguido(m, dados.marcacoes);
+    g.forEach((x) => vistos.add(x.id));
+    grupos.push(g);
+  }
+  return grupos;
+};
 export const pedidosPorResponder = () =>
   dados.marcacoes.filter((m) => m.estado === "PEDIDA" && m.inicio > Date.now()).sort((a, b) => a.inicio - b.inicio);
 
@@ -68,10 +80,7 @@ function mostrarLogin(erro = "") {
     <main class="login">
       <form class="cartao" id="form-login" novalidate>
         <div class="marca">${logo()}<span>Caderneta Digital</span></div>
-        <div>
-          <h1>Painel da escola</h1>
-          <p class="nota">Para a secretaria e a administração. Instrutores e alunos usam a app.</p>
-        </div>
+        <h1>Painel da escola</h1>
         <label class="campo">Email
           <input id="email" type="email" autocomplete="username" required>
         </label>
@@ -222,7 +231,7 @@ export function desenhar() {
   if (!dados.eu) return;
   const { nome, parametro } = rotaAtual();
   const def = PAGINAS[nome];
-  const pedidos = pedidosPorResponder().length;
+  const pedidos = gruposDePedidos().length;
   const link = (id, texto, extra = "") =>
     `<a href="#${id}" ${(def.menu ?? nome) === id ? 'aria-current="page"' : ""}>${texto}${extra}</a>`;
 
@@ -248,13 +257,19 @@ export function desenhar() {
             <strong>${esc(dados.eu.nome)}</strong>
             <small>${dados.eu.role === "admin" ? "Admin" : "Secretaria"}</small>
           </div>
+          <button class="sair" id="sair" type="button" title="Terminar sessão" aria-label="Terminar sessão">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5"/><path d="M21 12H9"/>
+            </svg>
+          </button>
         </div>
-        <button class="botao secundario" id="sair">Terminar sessão</button>
       </aside>
       <main class="conteudo" id="conteudo"></main>
     </div>`;
 
-  document.getElementById("sair").addEventListener("click", () => signOut(auth));
+  document.getElementById("sair").addEventListener("click", () => {
+    if (confirm("Queres terminar sessão?")) signOut(auth);
+  });
   const conteudo = document.getElementById("conteudo");
   if (paginaAtiva?.nome !== nome) paginaAtiva = { nome, estado: {} };
   def.pagina(conteudo, parametro, paginaAtiva.estado);
@@ -273,10 +288,7 @@ window.addEventListener("hashchange", () => {
   desenhar();
 });
 
+/** Logótipo: caderneta com um visto e um marcador laranja (o mesmo da app e do logo.svg). */
 function logo() {
-  return `<span class="logo" aria-hidden="true">
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round">
-      <circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.5"/>
-      <path d="M3.5 10.5 9.6 11.4M14.4 11.4 20.5 10.5M12 14.5V21"/>
-    </svg></span>`;
+  return `<img class="logo" src="logo.svg" width="32" height="32" alt="">`;
 }

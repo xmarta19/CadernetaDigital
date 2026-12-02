@@ -10,7 +10,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 /** Base de dados local (Room). Guarda as aulas pendentes do modo B e uma cópia para abrir sem rede. */
 @Database(
     entities = [AlunoEntity::class, AulaEntity::class, MarcacaoEntity::class],
-    version = 2,
+    version = 3,
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -31,9 +31,16 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /** Versão 3: cada aula pode contar como várias aulas seguidas. As aulas que já existem contam 1. */
+        private val MIGRACAO_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `aulas` ADD COLUMN `numeroAulas` INTEGER NOT NULL DEFAULT 1")
+            }
+        }
+
         fun criar(context: Context): AppDatabase =
             Room.databaseBuilder(context, AppDatabase::class.java, "caderneta.db")
-                .addMigrations(MIGRACAO_1_2)
+                .addMigrations(MIGRACAO_1_2, MIGRACAO_2_3)
                 .build()
     }
 }

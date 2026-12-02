@@ -105,11 +105,6 @@ fun AlunoInicioScreen(
                             } else {
                                 Text("Próxima aula", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 Text("Não tens aulas marcadas", style = MaterialTheme.typography.titleMedium)
-                                Text(
-                                    "Toca aqui para pedir uma aula num horário livre.",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
                             }
                         }
                     }

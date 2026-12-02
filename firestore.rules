@@ -176,14 +176,9 @@ service cloud.firestore {
             && h[k][0] >= 6 && h[k][1] <= 24 && h[k][0] < h[k][1]);
     }
 
-    // Uma duração rápida: de 15 em 15 minutos, entre 15 minutos e 4 horas (igual às aulas).
-    function duracaoValida(l, i) {
-      return l.size() <= i || (l[i] is int && l[i] >= 15 && l[i] <= 240 && l[i] % 15 == 0);
-    }
-
     function definicoesValidas(d) {
-      return d.keys().hasOnly(['minAulas', 'minAvaliacoes', 'mediaMinima', 'horario', 'duracoes',
-                               'alteradoPor', 'alteradoEm'])
+      return d.keys().hasOnly(['minAulas', 'minAvaliacoes', 'mediaMinima', 'horario', 'duracaoAula',
+                               'maxSeguidas', 'alteradoPor', 'alteradoEm'])
         && d.minAulas is int && d.minAulas >= 1 && d.minAulas <= 200
         && d.minAvaliacoes is int && d.minAvaliacoes >= 1 && d.minAvaliacoes <= 10
         && d.mediaMinima is number && d.mediaMinima >= 1 && d.mediaMinima <= 5
@@ -192,9 +187,9 @@ service cloud.firestore {
         && diaValido(d.horario, '1') && diaValido(d.horario, '2') && diaValido(d.horario, '3')
         && diaValido(d.horario, '4') && diaValido(d.horario, '5') && diaValido(d.horario, '6')
         && diaValido(d.horario, '7')
-        && d.duracoes is list && d.duracoes.size() >= 1 && d.duracoes.size() <= 4
-        && duracaoValida(d.duracoes, 0) && duracaoValida(d.duracoes, 1)
-        && duracaoValida(d.duracoes, 2) && duracaoValida(d.duracoes, 3)
+        // Uma aula dura de 30 minutos a 2 horas (de 5 em 5); podem marcar-se até 3 aulas seguidas.
+        && d.duracaoAula is int && d.duracaoAula >= 30 && d.duracaoAula <= 120 && d.duracaoAula % 5 == 0
+        && d.maxSeguidas is int && d.maxSeguidas >= 1 && d.maxSeguidas <= 3
         && d.alteradoPor == request.auth.uid
         && d.alteradoEm is int;
     }
@@ -226,14 +221,16 @@ service cloud.firestore {
 
     function aulaValida(d, lessonId) {
       return d.keys().hasOnly(['id', 'alunoId', 'instrutorId', 'data', 'duracaoMin',
-                               'avaliacoes', 'observacoes', 'criadoEm', 'marcacaoId'])
+                               'avaliacoes', 'observacoes', 'criadoEm', 'marcacaoId', 'numeroAulas'])
         && d.id == lessonId
         && d.instrutorId == request.auth.uid
         && d.data is int
         // Não se regista uma aula que ainda não começou (10 minutos de folga para relógios adiantados).
         && d.data <= request.time.toMillis() + 600000
         && d.criadoEm is int
-        && d.duracaoMin is int && d.duracaoMin >= 15 && d.duracaoMin <= 240 && d.duracaoMin % 15 == 0
+        // Um registo conta 1 a 3 aulas seguidas (sem o campo, conta 1) e dura até 3 aulas de 2 horas.
+        && d.get('numeroAulas', 1) is int && d.get('numeroAulas', 1) >= 1 && d.get('numeroAulas', 1) <= 3
+        && d.duracaoMin is int && d.duracaoMin >= 15 && d.duracaoMin <= 360
         && avaliacoesValidas(d.avaliacoes)
         && d.observacoes is string
         && d.observacoes.size() <= 1000;
@@ -283,7 +280,9 @@ service cloud.firestore {
         && request.resource.data.instrutorId == request.auth.uid
         && aulaCriadaAgora(request.resource.data.ultimaAulaId)
         && aulaDepois(request.resource.data.ultimaAulaId).alunoId == alunoId
-        && request.resource.data.aulas == (resource == null ? 0 : resource.data.aulas) + 1
+        // Conta mais as aulas desse registo (2 ou 3 se forem aulas seguidas).
+        && request.resource.data.aulas == (resource == null ? 0 : resource.data.aulas)
+             + aulaDepois(request.resource.data.ultimaAulaId).get('numeroAulas', 1)
         && request.resource.data.ultimaAula is int
         && request.resource.data.pronto is bool
         && request.resource.data.competenciasProntas is int
@@ -302,7 +301,7 @@ service cloud.firestore {
       return depois.keys().hasOnly(['aulas', 'soma', 'contagem', 'ultimaAulaId'])
         && aulaCriadaAgora(depois.ultimaAulaId)
         && aulaDepois(depois.ultimaAulaId).instrutorId == request.auth.uid
-        && depois.aulas == antes.aulas + 1
+        && depois.aulas == antes.aulas + aulaDepois(depois.ultimaAulaId).get('numeroAulas', 1)
         && somaCerta(antes, depois, av, '1') && somaCerta(antes, depois, av, '2')
         && somaCerta(antes, depois, av, '3') && somaCerta(antes, depois, av, '4')
         && somaCerta(antes, depois, av, '5') && somaCerta(antes, depois, av, '6')

@@ -74,7 +74,8 @@ fun avaliarProntidao(aulas: List<Aula>, definicoes: DefinicoesEscola = Definicoe
     }
 
     val faltas = buildList {
-        val emFalta = (minAulas - aulas.size).coerceAtLeast(0)
+        // Aulas seguidas contam todas: um registo de 2 aulas conta 2.
+        val emFalta = (minAulas - aulas.sumOf { it.numeroAulas }).coerceAtLeast(0)
         if (emFalta == 1) add("Falta 1 aula")
         if (emFalta > 1) add("Faltam $emFalta aulas")
 
@@ -91,7 +92,7 @@ fun avaliarProntidao(aulas: List<Aula>, definicoes: DefinicoesEscola = Definicoe
 
     return Prontidao(
         pronto = faltas.isEmpty(),
-        aulasFeitas = aulas.size,
+        aulasFeitas = aulas.sumOf { it.numeroAulas },
         minAulas = minAulas,
         minAvaliacoes = minAvaliacoes,
         mediaMinima = mediaMinima,

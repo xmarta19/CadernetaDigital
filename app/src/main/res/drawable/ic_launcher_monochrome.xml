@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Ícone de uma só cor (Android 13+, ícones temáticos): a caderneta em contorno, com o visto e o marcador. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group
+        android:scaleX="1.5"
+        android:scaleY="1.5"
+        android:translateX="18"
+        android:translateY="18">
+        <path
+            android:fillColor="#00000000"
+            android:strokeColor="#FF000000"
+            android:strokeWidth="2"
+            android:pathData="M16,11h16a2,2 0,0 1,2 2v22a2,2 0,0 1,-2 2h-16a2,2 0,0 1,-2 -2v-22a2,2 0,0 1,2 -2z" />
+        <path
+            android:strokeColor="#FF000000"
+            android:strokeWidth="1.5"
+            android:pathData="M18,11V37" />
+        <path
+            android:fillColor="#00000000"
+            android:strokeColor="#FF000000"
+            android:strokeWidth="3"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round"
+            android:pathData="M21,25l3.5,3.5l7,-8" />
+        <path
+            android:fillColor="#FF000000"
+            android:pathData="M28.5,8h4.5v10l-2.25,-2l-2.25,2z" />
+    </group>
+</vector>

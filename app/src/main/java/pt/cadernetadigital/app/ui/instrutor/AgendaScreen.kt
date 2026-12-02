@@ -42,6 +42,7 @@ import pt.cadernetadigital.app.R
 import pt.cadernetadigital.app.model.EstadoMarcacao
 import pt.cadernetadigital.app.model.HorarioEscola
 import pt.cadernetadigital.app.model.Marcacao
+import pt.cadernetadigital.app.model.grupoSeguido
 import pt.cadernetadigital.app.ui.componentes.FaixaDias
 import pt.cadernetadigital.app.ui.componentes.diaCurto
 import pt.cadernetadigital.app.ui.dataEHora
@@ -243,6 +244,10 @@ private fun CartaoMarcacao(
     val nome = estado.nomeDoAluno(m.alunoId)
     val registada = estado.registada(m)
     val pedido = m.estado == EstadoMarcacao.PEDIDA
+    // Aulas seguidas: só a primeira do grupo tem botões; as outras dizem que continuam.
+    val grupo = grupoSeguido(m, estado.marcacoes)
+    val posicao = grupo.indexOfFirst { it.id == m.id }
+    val continuacao = posicao > 0
 
     Surface(
         shape = MaterialTheme.shapes.large,
@@ -265,8 +270,10 @@ private fun CartaoMarcacao(
                     }
                     Text(nome, style = MaterialTheme.typography.titleMedium)
                     when {
+                        continuacao -> Text("${posicao + 1}.ª de ${grupo.size} aulas seguidas", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         registada -> Text("Aula registada", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         pedido -> Text("Pedido do aluno", style = MaterialTheme.typography.bodySmall, color = LaranjaTexto)
+                        grupo.size > 1 -> Text("${grupo.size} aulas seguidas", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         !comecou -> Text("Marcada", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
@@ -276,6 +283,7 @@ private fun CartaoMarcacao(
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.primary,
                     )
+                    continuacao -> Unit
                     !pedido -> IconButton(onClick = { aoCancelar(m) }) {
                         Icon(
                             painterResource(R.drawable.ic_fechar),
@@ -286,7 +294,7 @@ private fun CartaoMarcacao(
                 }
             }
             when {
-                registada || (!pedido && !comecou) -> Unit
+                registada || continuacao || (!pedido && !comecou) -> Unit
                 pedido -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(shape = FormaBotao, onClick = { aoAceitar(m) }, modifier = Modifier.weight(1f)) { Text("Aceitar") }
                     OutlinedButton(shape = FormaBotao, onClick = { aoCancelar(m) }, modifier = Modifier.weight(1f)) { Text("Recusar") }

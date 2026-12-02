@@ -1,5 +1,6 @@
 package pt.cadernetadigital.app.data.local
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
@@ -37,6 +38,8 @@ data class AulaEntity(
     val criadoEm: Long,
     val marcacaoId: String?,
     val estado: String,
+    /** Quantas aulas seguidas este registo conta (versão 3 da base de dados). */
+    @ColumnInfo(defaultValue = "1") val numeroAulas: Int = 1,
 ) {
     fun paraModelo() = Aula(
         id = id,
@@ -49,6 +52,7 @@ data class AulaEntity(
         criadoEm = criadoEm,
         marcacaoId = marcacaoId,
         pendente = estado == PENDENTE,
+        numeroAulas = numeroAulas,
     )
 
     companion object {
@@ -66,6 +70,7 @@ data class AulaEntity(
             criadoEm = aula.criadoEm,
             marcacaoId = aula.marcacaoId,
             estado = estado,
+            numeroAulas = aula.numeroAulas,
         )
     }
 }

@@ -50,7 +50,7 @@ fun novoResumo(
     return ResumoAluno(
         alunoId = aula.alunoId,
         instrutorId = aula.instrutorId,
-        aulas = (anterior?.aulas ?: 0) + 1,
+        aulas = (anterior?.aulas ?: 0) + aula.numeroAulas,
         ultimaAula = maxOf(anterior?.ultimaAula ?: 0L, aula.data),
         ultimaAulaId = aula.id,
         pronto = prontidao.pronto,
@@ -70,7 +70,7 @@ fun somarEstatisticas(anterior: EstatisticasInstrutor?, aula: Aula): Estatistica
         contagem[chave] = (contagem[chave] ?: 0L) + 1
     }
     return base.copy(
-        aulas = base.aulas + 1,
+        aulas = base.aulas + aula.numeroAulas,
         soma = soma,
         contagem = contagem,
         ultimaAulaId = aula.id,

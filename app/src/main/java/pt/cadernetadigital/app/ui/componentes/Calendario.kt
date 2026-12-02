@@ -134,3 +134,40 @@ fun GrelhaBlocos(blocos: List<Bloco>, escolhido: Long?, aoEscolher: (Long) -> Un
         }
     }
 }
+
+/**
+ * Blocos de um dia para marcar [quantas] aulas seguidas: uma hora só fica livre se ela e as seguintes
+ * estiverem livres, ainda não tiverem começado e couberem no horário desse dia.
+ */
+fun blocosParaMarcar(
+    dia: LocalDate,
+    horario: pt.cadernetadigital.app.model.Horario,
+    ocupados: Set<Long>,
+    agora: Long,
+    quantas: Int,
+): List<Bloco> {
+    val horas = pt.cadernetadigital.app.model.HorarioEscola.horasDoDia(dia, horario)
+    return horas.map { h ->
+        val seguidas = (h until h + quantas)
+        val livre = seguidas.all { it in horas } && seguidas.all { hs ->
+            val i = pt.cadernetadigital.app.model.HorarioEscola.inicioDoBloco(dia, hs)
+            i !in ocupados && i > agora
+        }
+        Bloco(pt.cadernetadigital.app.model.HorarioEscola.inicioDoBloco(dia, h), "%02d:00".format(h), ocupado = !livre)
+    }
+}
+
+/** Escolha de 1, 2 ou 3 aulas seguidas (até ao máximo da escola). Não aparece se a escola não tiver aulas seguidas. */
+@Composable
+fun EscolhaSeguidas(maximo: Int, escolhida: Int, aoEscolher: (Int) -> Unit) {
+    if (maximo <= 1) return
+    Row(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        (1..maximo).forEach { n ->
+            androidx.compose.material3.FilterChip(
+                selected = n == escolhida,
+                onClick = { aoEscolher(n) },
+                label = { Text(if (n == 1) "1 aula" else "$n seguidas") },
+            )
+        }
+    }
+}

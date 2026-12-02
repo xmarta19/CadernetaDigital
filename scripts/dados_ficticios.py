@@ -54,7 +54,8 @@ COMPETENCIAS = {
 PADRAO = {
     "minAulas": 30, "minAvaliacoes": 2, "mediaMinima": 4,
     "horario": {"1": [9, 19], "2": [9, 19], "3": [9, 19], "4": [9, 19], "5": [9, 19], "6": [9, 13]},
-    "duracoes": [45, 60, 90],
+    "duracaoAula": 60,
+    "maxSeguidas": 3,
 }
 
 INSTRUTORES = [("rui-costa", "Rui Costa"), ("sofia-almeida", "Sofia Almeida")]
@@ -117,15 +118,19 @@ def avaliar_prontidao(aulas, definicoes):
         media = sum(ultimas) / len(ultimas) if ultimas else None
         if len(notas) >= definicoes["minAvaliacoes"] and media is not None and media >= definicoes["mediaMinima"]:
             prontas += 1
-    pronto = len(aulas) >= definicoes["minAulas"] and prontas == len(COMPETENCIAS)
+    feitas = sum(a.get("numeroAulas", 1) for a in aulas)
+    pronto = feitas >= definicoes["minAulas"] and prontas == len(COMPETENCIAS)
     return pronto, prontas
 
 
 class Gerador:
-    def __init__(self, db, definicoes, hoje: dt.date, semente: int = 7):
+    def __init__(self, db, definicoes, hoje: dt.date, semente: int = 7, ate: dt.date | None = None):
         self.db = db
         self.d = definicoes
         self.hoje = hoje
+        # Marcações até ao fim da semana de [ate] (por omissão, daqui a 2 semanas e meia).
+        fim = ate or hoje + dt.timedelta(days=17)
+        self.ate = fim + dt.timedelta(days=6 - fim.weekday())
         self.r = random.Random(semente)
         self.ocupados: dict[str, set[int]] = {}  # instrutorId -> inícios já ocupados
         self.agora_ms = int(dt.datetime.now(dt.timezone.utc).timestamp() * 1000)
@@ -137,14 +142,22 @@ class Gerador:
         livres.add(inicio)
         return True
 
-    def bloco_livre(self, instrutor_id, dia: dt.date):
+    def bloco_livre(self, instrutor_id, dia: dt.date, seguidas: int = 1):
+        """Início de [seguidas] blocos livres e encostados nesse dia (e ocupa-os), ou None."""
         horas = horas_do_dia(dia, self.d["horario"])
-        self.r.shuffle(horas)
-        for h in horas:
-            inicio = epoch_lisboa(dia, h)
-            if self.ocupar(instrutor_id, inicio):
-                return inicio
+        ocupados = self.ocupados.setdefault(instrutor_id, set())
+        candidatas = horas[:]
+        self.r.shuffle(candidatas)
+        for h in candidatas:
+            blocos = [epoch_lisboa(dia, h + k) for k in range(seguidas)]
+            if all(h + k in horas for k in range(seguidas)) and not any(b in ocupados for b in blocos):
+                ocupados.update(blocos)
+                return blocos[0]
         return None
+
+    def seguidas(self, probabilidade):
+        """2 aulas seguidas de vez em quando (se a escola deixar), senão 1."""
+        return 2 if self.d["maxSeguidas"] >= 2 and self.r.random() < probabilidade else 1
 
     def numero_aulas(self, fase):
         minimo = self.d["minAulas"]
@@ -175,10 +188,18 @@ class Gerador:
 
         teto = {"pronto": 5.2, "quase": 5.0, "meio": 4.1, "inicio": 3.0, "parado": 3.4}[fase]
         aulas = []
+        contadas = 0
         for i, dia in enumerate(dias):
-            inicio = self.bloco_livre(instrutor_id, dia)
+            if contadas >= n:
+                break
+            # Às vezes 2 aulas seguidas (um só registo, que conta 2).
+            numero = self.seguidas(0.2) if fase != "inicio" and contadas + 1 < n else 1
+            inicio = self.bloco_livre(instrutor_id, dia, numero)
+            if inicio is None and numero > 1:
+                numero, inicio = 1, self.bloco_livre(instrutor_id, dia)
             if inicio is None:
                 continue
+            contadas += numero
             progresso = i / max(1, n - 1)
             # Primeiro as competências básicas; as avançadas (via rápida...) só depois de umas 15 aulas.
             alcance = min(12, 4 + i // 2)
@@ -187,7 +208,7 @@ class Gerador:
             for cid in ids:
                 base = 2 + (teto - 2) * progresso - (cid - 1) * 0.05
                 avaliacoes[str(cid)] = max(1, min(5, round(base + self.r.uniform(-0.8, 0.8))))
-            aulas.append(self.nova_aula(aluno_id, instrutor_id, inicio, avaliacoes))
+            aulas.append(self.nova_aula(aluno_id, instrutor_id, inicio, avaliacoes, numero))
 
         if fase == "pronto":
             aulas += self.fechar_competencias(aluno_id, instrutor_id, aulas)
@@ -207,7 +228,7 @@ class Gerador:
             notas = {str(c): self.r.choice([4, 5, 5]) for c in COMPETENCIAS}
             extra.append(self.nova_aula(aluno_id, instrutor_id, inicio, notas))
         # Se o mínimo de aulas da escola for alto, acrescenta aulas até lá chegar.
-        while len(aulas) + len(extra) < self.d["minAulas"]:
+        while sum(a["numeroAulas"] for a in aulas + extra) < self.d["minAulas"]:
             dia -= dt.timedelta(days=1)
             if not horas_do_dia(dia, self.d["horario"]):
                 continue
@@ -216,14 +237,15 @@ class Gerador:
                 extra.append(self.nova_aula(aluno_id, instrutor_id, inicio, {"1": 4, "2": 5}))
         return extra
 
-    def nova_aula(self, aluno_id, instrutor_id, inicio, avaliacoes):
-        duracao = self.r.choice(self.d["duracoes"] + [60, 60])
+    def nova_aula(self, aluno_id, instrutor_id, inicio, avaliacoes, numero=1):
+        duracao = self.d["duracaoAula"] * numero
         return {
             "id": f"{PREFIXO}{uuid.UUID(int=self.r.getrandbits(128))}",
             "alunoId": aluno_id,
             "instrutorId": instrutor_id,
             "data": inicio,
             "duracaoMin": duracao,
+            "numeroAulas": numero,
             "avaliacoes": avaliacoes,
             "observacoes": self.r.choice(OBSERVACOES),
             "criadoEm": inicio + duracao * 60_000,
@@ -231,21 +253,28 @@ class Gerador:
         }
 
     def marcacoes_futuras(self, aluno_id, instrutor_id, fase):
-        """Próximas duas semanas: 1 ou 2 aulas marcadas, e às vezes um pedido do aluno por responder."""
+        """
+        De amanhã até ao fim da semana de [ate]: algumas aulas por semana (às vezes 2 seguidas)
+        e, de vez em quando, um pedido do aluno por responder.
+        """
         if fase == "parado":
             return []
-        quantas = {"novo": 1, "inicio": 2, "meio": 2, "quase": 2, "pronto": 1}[fase]
+        por_semana = {"novo": 2, "inicio": 2, "meio": 2, "quase": 2, "pronto": 1}[fase]
         resultado = []
-        dias = [self.hoje + dt.timedelta(days=k) for k in range(1, 15)]
-        dias = [d for d in dias if horas_do_dia(d, self.d["horario"])]
-        for dia in self.r.sample(dias, k=min(quantas, len(dias))):
-            inicio = self.bloco_livre(instrutor_id, dia)
-            if inicio:
-                resultado.append(self.marcacao(aluno_id, instrutor_id, inicio, "MARCADA", instrutor_id))
-        if self.r.random() < 0.4 and dias:
-            inicio = self.bloco_livre(instrutor_id, self.r.choice(dias))
-            if inicio:
-                resultado.append(self.marcacao(aluno_id, instrutor_id, inicio, "PEDIDA", aluno_id))
+        dia = self.hoje + dt.timedelta(days=1)
+        while dia <= self.ate:
+            semana = [dia + dt.timedelta(days=k) for k in range(7 - dia.weekday()) if dia + dt.timedelta(days=k) <= self.ate]
+            abertos = [d for d in semana if horas_do_dia(d, self.d["horario"])]
+            for d in self.r.sample(abertos, k=min(por_semana, len(abertos))):
+                numero = self.seguidas(0.3)
+                inicio = self.bloco_livre(instrutor_id, d, numero)
+                if inicio is None:
+                    continue
+                pedido = self.r.random() < 0.15
+                estado, por = ("PEDIDA", aluno_id) if pedido else ("MARCADA", instrutor_id)
+                for k in range(numero):
+                    resultado.append(self.marcacao(aluno_id, instrutor_id, inicio + k * 3_600_000, estado, por))
+            dia = semana[-1] + dt.timedelta(days=1)
         return resultado
 
     def marcacao(self, aluno_id, instrutor_id, inicio, estado, criada_por, lesson_id=None):
@@ -298,7 +327,7 @@ def recalcular_estatisticas(db, instrutor_id):
                 contagem[k] = contagem.get(k, 0) + 1
     ultima = max(aulas, key=lambda a: (a.get("data", 0), a.get("criadoEm", 0)))
     db.collection("estatisticas").document(instrutor_id).set(
-        {"aulas": len(aulas), "soma": soma, "contagem": contagem, "ultimaAulaId": ultima["id"]}
+        {"aulas": sum(a.get("numeroAulas", 1) for a in aulas), "soma": soma, "contagem": contagem, "ultimaAulaId": ultima["id"]}
     )
 
 
@@ -363,7 +392,7 @@ def recalcular_resumos(db, definicoes):
         pronto, prontas = avaliar_prontidao(aulas, definicoes)
         ultima = max(aulas, key=lambda a: (a.get("data", 0), a.get("criadoEm", 0)))
         db.collection("resumos").document(aluno_id).set({
-            "instrutorId": ultima["instrutorId"], "aulas": len(aulas), "ultimaAula": ultima["data"],
+            "instrutorId": ultima["instrutorId"], "aulas": sum(a.get("numeroAulas", 1) for a in aulas), "ultimaAula": ultima["data"],
             "ultimaAulaId": ultima["id"], "pronto": pronto, "competenciasProntas": prontas,
         })
 
@@ -381,12 +410,12 @@ def ler_definicoes(db):
     return {**PADRAO, **(doc.to_dict() if doc.exists else {})}
 
 
-def criar(db, base, password):
+def criar(db, base, password, ate=None):
     # Correr duas vezes seguidas duplicava a agenda (as marcações da primeira vez ficavam).
     if any(d.id.startswith(PREFIXO) for d in db.collection("users").stream()):
         sys.exit("Já há dados gerados. Corre primeiro com --apagar e depois volta a gerar.")
     definicoes = ler_definicoes(db)
-    g = Gerador(db, definicoes, dt.date.today())
+    g = Gerador(db, definicoes, dt.date.today(), ate=ate)
     # Os blocos já ocupados nas agendas ficam de fora, para não estragar marcações que já existem.
     for d in db.collection("ocupacao").stream():
         dados = d.to_dict()
@@ -431,12 +460,14 @@ def criar(db, base, password):
         for j, aula in enumerate(aulas):
             # Mais ou menos metade das aulas veio da agenda: a marcação fica REALIZADA.
             if j % 2 == 0:
-                mid = f"{instrutor_id}_{aula['data']}"
-                aula["marcacaoId"] = mid
-                ops.append(("set", db.collection("marcacoes").document(mid),
-                            g.marcacao(aluno_id, instrutor_id, aula["data"], "REALIZADA", instrutor_id, aula["id"])))
-                ops.append(("set", db.collection("ocupacao").document(mid),
-                            {"instrutorId": instrutor_id, "inicio": aula["data"]}))
+                aula["marcacaoId"] = f"{instrutor_id}_{aula['data']}"
+                for k in range(aula["numeroAulas"]):
+                    inicio = aula["data"] + k * 3_600_000
+                    mid = f"{instrutor_id}_{inicio}"
+                    ops.append(("set", db.collection("marcacoes").document(mid),
+                                g.marcacao(aluno_id, instrutor_id, inicio, "REALIZADA", instrutor_id, aula["id"])))
+                    ops.append(("set", db.collection("ocupacao").document(mid),
+                                {"instrutorId": instrutor_id, "inicio": inicio}))
             ops.append(("set", db.collection("lessons").document(aula["id"]), aula))
         total_aulas += len(aulas)
         for m in g.marcacoes_futuras(aluno_id, instrutor_id, fase):
@@ -541,6 +572,7 @@ def main():
                    help="deixa a base de dados limpa: só fica o admin e as definições da escola")
     p.add_argument("--limpar-tudo", action="store_true", help="esvazia o Firestore todo (pede confirmação)")
     p.add_argument("--password", action="store_true", help="pede uma password para as contas criadas")
+    p.add_argument("--ate", type=dt.date.fromisoformat, help="marcações até à semana deste dia (AAAA-MM-DD)")
     a = p.parse_args()
     db = ligar(a.chave)
     if a.limpar_tudo:
@@ -549,7 +581,7 @@ def main():
         apagar(db, carregar_base(a.base))
     else:
         password = getpass.getpass("Password para as contas criadas: ") if a.password else None
-        criar(db, carregar_base(a.base), password)
+        criar(db, carregar_base(a.base), password, a.ate)
 
 
 if __name__ == "__main__":

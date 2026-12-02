@@ -35,6 +35,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import pt.cadernetadigital.app.R
 import pt.cadernetadigital.app.model.EstadoMarcacao
+import pt.cadernetadigital.app.model.grupoSeguido
 import pt.cadernetadigital.app.model.HorarioEscola
 import pt.cadernetadigital.app.ui.componentes.Cartao
 import pt.cadernetadigital.app.ui.componentes.Chip
@@ -81,7 +82,14 @@ fun AlunoAgendaScreen(estado: AlunoEstado, aoPedir: () -> Unit, aoCancelarPedido
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            lista.forEach { m ->
+            // Aulas seguidas num só cartão (ex.: 16:00 - 18:00, 2 aulas).
+            val vistos = mutableSetOf<String>()
+            val grupos = lista.mapNotNull { m ->
+                if (m.id in vistos) null else grupoSeguido(m, lista).also { g -> vistos += g.map { it.id } }
+            }
+            grupos.forEach { grupo ->
+                val m = grupo.first()
+                val n = grupo.size
                 val d = Instant.ofEpochMilli(m.inicio).atZone(HorarioEscola.ZONA)
                 Cartao(Modifier.fillMaxWidth()) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -99,14 +107,14 @@ fun AlunoAgendaScreen(estado: AlunoEstado, aoPedir: () -> Unit, aoCancelarPedido
                         Spacer(Modifier.width(14.dp))
                         Column(Modifier.weight(1f)) {
                             Text(
-                                "${dataCurta(m.inicio).substringBefore(',')}, %02d:00 - %02d:00".format(d.hour, d.hour + 1),
+                                "${dataCurta(m.inicio).substringBefore(',')}, %02d:00 - %02d:00".format(d.hour, d.hour + n),
                                 style = MaterialTheme.typography.titleSmall,
                             )
                             Text(
                                 when (m.estado) {
-                                    EstadoMarcacao.PEDIDA -> "À espera de confirmação"
-                                    EstadoMarcacao.MARCADA -> "Aula marcada"
-                                    EstadoMarcacao.REALIZADA -> "Aula feita"
+                                    EstadoMarcacao.PEDIDA -> if (n > 1) "$n aulas, à espera de confirmação" else "À espera de confirmação"
+                                    EstadoMarcacao.MARCADA -> if (n > 1) "$n aulas seguidas" else "Aula marcada"
+                                    EstadoMarcacao.REALIZADA -> if (n > 1) "$n aulas feitas" else "Aula feita"
                                 },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,

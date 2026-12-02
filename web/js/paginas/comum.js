@@ -7,7 +7,7 @@ import { mudarAcesso } from "../acoes.js";
 export function botaoAcesso(u) {
   if (!eAdmin() && u.role !== "aluno" && u.role !== "instrutor") return "";
   return estaAtivo(u)
-    ? `<button class="botao perigo pequeno" data-acesso="${esc(u.id)}" data-ativo="false" data-nome="${esc(u.nome)}">Desativar acesso</button>`
+    ? `<button class="botao discreto pequeno" data-acesso="${esc(u.id)}" data-ativo="false" data-nome="${esc(u.nome)}" title="Desativar o acesso de ${esc(u.nome)}">Desativar</button>`
     : `<button class="botao secundario pequeno" data-acesso="${esc(u.id)}" data-ativo="true" data-nome="${esc(u.nome)}">Reativar</button>`;
 }
 
