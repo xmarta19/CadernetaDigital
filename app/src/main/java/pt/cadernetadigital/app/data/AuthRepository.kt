@@ -7,9 +7,14 @@ import androidx.credentials.GetCredentialRequest
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.FirebaseAuthInvalidCredentialsException
+import com.google.firebase.auth.FirebaseAuthUserCollisionException
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.GoogleAuthProvider
 import kotlinx.coroutines.tasks.await
+
+/** Ao ativar: já existe uma conta com este email, com outra password. */
+class ContaJaExisteException : Exception("Já existe uma conta com este email")
 
 /** Login com email e password ou com conta Google (Firebase Authentication). */
 class AuthRepository(private val auth: FirebaseAuth) {
@@ -17,10 +22,40 @@ class AuthRepository(private val auth: FirebaseAuth) {
     /** UID de quem tem sessão iniciada, ou null. O Firebase guarda a sessão mesmo sem rede. */
     val uidAtual: String? get() = auth.currentUser?.uid
 
+    /** Conta com sessão iniciada, ou null. */
+    val contaAtual: FirebaseUser? get() = auth.currentUser
+
     /** Entra com email e password e devolve o utilizador do Firebase. */
     suspend fun entrar(email: String, password: String): FirebaseUser {
         val resultado = auth.signInWithEmailAndPassword(email.trim(), password).await()
         return resultado.user ?: error("Login sem utilizador")
+    }
+
+    /**
+     * Para ativar a conta: cria a conta de email e password com a password que a pessoa escolheu.
+     * Se a conta já existir (por exemplo, uma ativação que falhou a meio), entra nela com essa password.
+     */
+    suspend fun criarOuEntrar(email: String, password: String): FirebaseUser {
+        val limpo = email.trim()
+        val resultado = try {
+            auth.createUserWithEmailAndPassword(limpo, password).await()
+        } catch (_: FirebaseAuthUserCollisionException) {
+            try {
+                auth.signInWithEmailAndPassword(limpo, password).await()
+            } catch (_: FirebaseAuthInvalidCredentialsException) {
+                throw ContaJaExisteException()
+            }
+        }
+        return resultado.user ?: error("Login sem utilizador")
+    }
+
+    /**
+     * Pede ao Firebase um email com um link para escolher uma password nova.
+     * Por segurança, o Firebase não diz se o email tem conta.
+     */
+    suspend fun pedirNovaPassword(email: String) {
+        auth.setLanguageCode("pt")
+        auth.sendPasswordResetEmail(email.trim()).await()
     }
 
     /**

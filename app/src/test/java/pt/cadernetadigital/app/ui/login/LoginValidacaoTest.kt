@@ -15,9 +15,9 @@ class LoginValidacaoTest {
 
     @Test
     fun emailInvalido() {
-        assertEquals("O email não é válido.", validarLogin("rui", "abc123"))
-        assertEquals("O email não é válido.", validarLogin("rui@", "abc123"))
-        assertEquals("O email não é válido.", validarLogin("rui@caderneta", "abc123"))
+        assertEquals("O email não é válido. Confirma se tem @ e o domínio, por exemplo nome@gmail.com.", validarLogin("rui", "abc123"))
+        assertEquals("O email não é válido. Confirma se tem @ e o domínio, por exemplo nome@gmail.com.", validarLogin("rui@", "abc123"))
+        assertEquals("O email não é válido. Confirma se tem @ e o domínio, por exemplo nome@gmail.com.", validarLogin("rui@caderneta", "abc123"))
     }
 
     @Test

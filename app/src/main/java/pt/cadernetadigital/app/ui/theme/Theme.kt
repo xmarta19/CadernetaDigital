@@ -1,6 +1,7 @@
 package pt.cadernetadigital.app.ui.theme
 
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.lightColorScheme
@@ -18,10 +19,10 @@ private val EsquemaClaro = lightColorScheme(
     onSecondary = Color.White,
     secondaryContainer = SuperficieVariante,
     onSecondaryContainer = Texto,
-    tertiary = AmbarTexto,
+    tertiary = LaranjaTexto,
     onTertiary = Color.White,
-    tertiaryContainer = AmbarClaro,
-    onTertiaryContainer = AmbarTexto,
+    tertiaryContainer = LaranjaClaro,
+    onTertiaryContainer = LaranjaTexto,
     error = Erro,
     onError = Color.White,
     errorContainer = ErroClaro,
@@ -40,6 +41,13 @@ private val EsquemaClaro = lightColorScheme(
     outline = ContornoForte,
     outlineVariant = Contorno,
 )
+
+/** Botões com cantos de 12 dp, em vez de pílulas. */
+val FormaBotao = RoundedCornerShape(12.dp)
+
+/** Cores do botão laranja: só para a ação principal de cada ecrã (os 10%). */
+@Composable
+fun coresAcaoPrincipal() = ButtonDefaults.buttonColors(containerColor = Laranja, contentColor = Color.White)
 
 private val Formas = Shapes(
     extraSmall = RoundedCornerShape(8.dp),

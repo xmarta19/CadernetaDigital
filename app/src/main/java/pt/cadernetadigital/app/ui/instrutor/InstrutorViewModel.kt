@@ -156,7 +156,7 @@ class InstrutorViewModel(private val container: AppContainer) : ViewModel() {
         Log.w("Instrutor", "Não foi possível atualizar a partir do Firestore", e)
         aviso.value = if (e is FirebaseFirestoreException &&
             e.code == FirebaseFirestoreException.Code.PERMISSION_DENIED
-        ) "Sem permissão para ler os dados. Confirma as regras do Firestore."
+        ) "Sem permissão para ler os dados. Pede à escola para confirmar o teu acesso."
         else "Sem ligação ao servidor. A mostrar os dados guardados no telemóvel."
     }
 

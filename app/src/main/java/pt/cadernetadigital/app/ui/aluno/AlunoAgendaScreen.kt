@@ -1,6 +1,8 @@
 package pt.cadernetadigital.app.ui.aluno
 
 import androidx.compose.foundation.background
+import pt.cadernetadigital.app.ui.theme.FormaBotao
+import pt.cadernetadigital.app.ui.theme.coresAcaoPrincipal
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -50,17 +52,20 @@ fun AlunoAgendaScreen(estado: AlunoEstado, aoPedir: () -> Unit, aoCancelarPedido
 
     Column(Modifier.fillMaxSize()) {
         Row(
-            Modifier.fillMaxWidth().padding(start = 20.dp, end = 16.dp, top = 20.dp, bottom = 8.dp),
+            Modifier
+                .fillMaxWidth()
+                .background(MaterialTheme.colorScheme.primaryContainer)
+                .padding(start = 20.dp, end = 16.dp, top = 20.dp, bottom = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text("Agenda", style = MaterialTheme.typography.headlineLarge, modifier = Modifier.weight(1f))
-            Button(onClick = aoPedir) {
+            Button(shape = FormaBotao, colors = coresAcaoPrincipal(), onClick = aoPedir) {
                 Icon(painterResource(R.drawable.ic_mais), contentDescription = null)
                 Spacer(Modifier.width(6.dp))
                 Text("Pedir aula")
             }
         }
-        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp)) {
             SegmentedButton(proximas, { proximas = true }, SegmentedButtonDefaults.itemShape(0, 2)) { Text("Próximas") }
             SegmentedButton(!proximas, { proximas = false }, SegmentedButtonDefaults.itemShape(1, 2)) { Text("Anteriores") }
         }

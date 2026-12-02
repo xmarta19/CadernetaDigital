@@ -1,6 +1,7 @@
 package pt.cadernetadigital.app.ui.login
 
 import androidx.compose.foundation.background
+import pt.cadernetadigital.app.ui.theme.FormaBotao
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -24,6 +25,9 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.activity.compose.BackHandler
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -32,6 +36,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
@@ -61,23 +66,40 @@ fun LoginScreen(
         }
     }
 
+    // No ecrã "Ativar conta", voltar atrás regressa a "Entrar".
+    BackHandler(enabled = estado.ativar) { viewModel.mudarParaAtivar(false) }
+
     LoginConteudo(
         estado = estado,
-        aoMudarEmail = viewModel::mudarEmail,
-        aoMudarPassword = viewModel::mudarPassword,
-        aoEntrar = viewModel::entrar,
-        aoEntrarComGoogle = { viewModel.entrarComGoogle(contexto) },
+        acoes = AcoesLogin(
+            aoMudarEmail = viewModel::mudarEmail,
+            aoMudarPassword = viewModel::mudarPassword,
+            aoMudarCodigo = viewModel::mudarCodigo,
+            aoEntrar = viewModel::entrar,
+            aoAtivar = viewModel::ativar,
+            aoEntrarComGoogle = { viewModel.entrarComGoogle(contexto) },
+            aoEsquecerPassword = viewModel::pedirNovaPassword,
+            aoMudarParaAtivar = viewModel::mudarParaAtivar,
+        ),
     )
 }
 
+/** O que o ecrã de login pode pedir ao ViewModel. */
+private class AcoesLogin(
+    val aoMudarEmail: (String) -> Unit = {},
+    val aoMudarPassword: (String) -> Unit = {},
+    val aoMudarCodigo: (String) -> Unit = {},
+    val aoEntrar: () -> Unit = {},
+    val aoAtivar: () -> Unit = {},
+    val aoEntrarComGoogle: () -> Unit = {},
+    val aoEsquecerPassword: () -> Unit = {},
+    val aoMudarParaAtivar: (Boolean) -> Unit = {},
+)
+
 @Composable
-private fun LoginConteudo(
-    estado: LoginEstado,
-    aoMudarEmail: (String) -> Unit,
-    aoMudarPassword: (String) -> Unit,
-    aoEntrar: () -> Unit,
-    aoEntrarComGoogle: () -> Unit,
-) {
+private fun LoginConteudo(estado: LoginEstado, acoes: AcoesLogin) {
+    val ativar = estado.ativar
+    val confirmar = if (ativar) acoes.aoAtivar else acoes.aoEntrar
     val foco = LocalFocusManager.current
     val cores = OutlinedTextFieldDefaults.colors(
         unfocusedContainerColor = MaterialTheme.colorScheme.surface,
@@ -99,40 +121,81 @@ private fun LoginConteudo(
             Text("Caderneta Digital", style = MaterialTheme.typography.titleMedium)
         }
 
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("Bem-vindo de volta", style = MaterialTheme.typography.displaySmall)
-            Text(
-                "As tuas aulas, a tua agenda e o teu progresso num só sítio.",
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
+        Text(if (ativar) "Ativar conta" else "Entrar", style = MaterialTheme.typography.displaySmall)
 
-        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Email", style = MaterialTheme.typography.labelLarge)
             OutlinedTextField(
                 value = estado.email,
-                onValueChange = aoMudarEmail,
-                label = { Text("Email") },
+                onValueChange = acoes.aoMudarEmail,
+                placeholder = { Text("nome@exemplo.pt") },
                 singleLine = true,
                 enabled = !estado.aCarregar,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next),
                 shape = MaterialTheme.shapes.small,
                 colors = cores,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Email" },
+            )
+            if (ativar) {
+                Text("Código da escola", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 4.dp))
+                OutlinedTextField(
+                    value = estado.codigo,
+                    onValueChange = acoes.aoMudarCodigo,
+                    placeholder = { Text("ABCD-2345") },
+                    singleLine = true,
+                    enabled = !estado.aCarregar,
+                    keyboardOptions = KeyboardOptions(
+                        capitalization = KeyboardCapitalization.Characters,
+                        keyboardType = KeyboardType.Ascii,
+                        imeAction = ImeAction.Next,
+                    ),
+                    shape = MaterialTheme.shapes.small,
+                    colors = cores,
+                    modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Código da escola" },
+                )
+            }
+            Text(
+                if (ativar) "Escolhe uma password" else "Password",
+                style = MaterialTheme.typography.labelLarge,
+                modifier = Modifier.padding(top = 4.dp),
             )
             OutlinedTextField(
                 value = estado.password,
-                onValueChange = aoMudarPassword,
-                label = { Text("Password") },
+                onValueChange = acoes.aoMudarPassword,
                 singleLine = true,
                 enabled = !estado.aCarregar,
                 visualTransformation = PasswordVisualTransformation(),
+                supportingText = if (ativar) ({ Text("Pelo menos $MIN_PASSWORD caracteres") }) else null,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(onDone = { foco.clearFocus(); aoEntrar() }),
+                keyboardActions = KeyboardActions(onDone = { foco.clearFocus(); confirmar() }),
                 shape = MaterialTheme.shapes.small,
                 colors = cores,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Password" },
             )
+            if (!ativar) {
+                TextButton(
+                    onClick = { foco.clearFocus(); acoes.aoEsquecerPassword() },
+                    enabled = !estado.aCarregar,
+                    modifier = Modifier.align(Alignment.End),
+                ) { Text("Esqueci-me da password") }
+            }
+
+            estado.info?.let { info ->
+                Surface(
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    shape = MaterialTheme.shapes.small,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .semantics { liveRegion = LiveRegionMode.Polite },
+                ) {
+                    Text(
+                        info,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                    )
+                }
+            }
 
             estado.erro?.let { erro ->
                 Surface(
@@ -152,7 +215,8 @@ private fun LoginConteudo(
             }
 
             Button(
-                onClick = { foco.clearFocus(); aoEntrar() },
+                shape = FormaBotao,
+                onClick = { foco.clearFocus(); confirmar() },
                 enabled = !estado.aCarregar,
                 modifier = Modifier.fillMaxWidth().height(54.dp),
             ) {
@@ -163,8 +227,17 @@ private fun LoginConteudo(
                         color = MaterialTheme.colorScheme.onPrimary,
                     )
                 } else {
-                    Text("Entrar", style = MaterialTheme.typography.titleMedium)
+                    Text(if (ativar) "Ativar conta" else "Entrar", style = MaterialTheme.typography.titleMedium)
                 }
+            }
+
+            if (ativar) {
+                TextButton(
+                    onClick = { foco.clearFocus(); acoes.aoMudarParaAtivar(false) },
+                    enabled = !estado.aCarregar,
+                    modifier = Modifier.align(Alignment.CenterHorizontally),
+                ) { Text("Já tenho conta. Entrar") }
+                return@Column
             }
 
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -179,7 +252,8 @@ private fun LoginConteudo(
             }
 
             OutlinedButton(
-                onClick = { foco.clearFocus(); aoEntrarComGoogle() },
+                shape = FormaBotao,
+                onClick = { foco.clearFocus(); acoes.aoEntrarComGoogle() },
                 enabled = !estado.aCarregar,
                 modifier = Modifier.fillMaxWidth().height(54.dp),
             ) {
@@ -189,6 +263,12 @@ private fun LoginConteudo(
                     color = MaterialTheme.colorScheme.onSurface,
                 )
             }
+
+            TextButton(
+                onClick = { foco.clearFocus(); acoes.aoMudarParaAtivar(true) },
+                enabled = !estado.aCarregar,
+                modifier = Modifier.align(Alignment.CenterHorizontally),
+            ) { Text("Tenho um código da escola") }
         }
 
         Spacer(Modifier.weight(1f, fill = false))
@@ -208,10 +288,7 @@ private fun LoginPreview() {
     CadernetaDigitalTheme {
         LoginConteudo(
             estado = LoginEstado(email = "rui@caderneta.test", erro = "Email ou password errados."),
-            aoMudarEmail = {},
-            aoMudarPassword = {},
-            aoEntrar = {},
-            aoEntrarComGoogle = {},
+            acoes = AcoesLogin(),
         )
     }
 }

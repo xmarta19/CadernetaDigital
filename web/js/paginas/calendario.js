@@ -1,10 +1,10 @@
 // Calendário semanal por instrutor, com os pedidos dos alunos e nova marcação.
-import { dados, instrutores, alunos, nomeDe, pedidosPorResponder, avisar, mensagemDeErro, desenhar } from "../app.js";
+import { dados, instrutores, alunos, nomeDe, pedidosPorResponder, avisar, mensagemDeErro, desenhar, estaAtivo } from "../app.js";
 import { marcar, aceitar, apagarMarcacao } from "../acoes.js";
 import { esc, horasDoDia, inicioDoBloco, inicioDaSemana, maisDias, nomeDia, diaEMes, dataEHora, dataCurta } from "../util.js";
 
 export function paginaCalendario(raiz, _parametro, estado) {
-  const listaInstrutores = instrutores();
+  const listaInstrutores = instrutores().filter(estaAtivo);
   if (!estado.instrutorId || !listaInstrutores.some((i) => i.id === estado.instrutorId)) {
     estado.instrutorId = listaInstrutores[0]?.id ?? null;
   }
@@ -37,8 +37,8 @@ export function paginaCalendario(raiz, _parametro, estado) {
     <div class="lado-a-lado">
       <section class="cartao principal" aria-label="Agenda da semana">
         <div class="legenda">
-          <span><i style="background: var(--verde-claro); border: 1px solid #9fd3c7"></i>Marcada</span>
-          <span><i style="background: var(--ambar-claro); border: 1px dashed #d08a3c"></i>Pedido por responder</span>
+          <span><i style="background: var(--verde-claro); border: 1px solid #b9cfc0"></i>Marcada</span>
+          <span><i style="background: var(--laranja-claro); border: 1px dashed var(--laranja-borda)"></i>Pedido por responder</span>
           <span><i style="background: var(--variante)"></i>Realizada</span>
           <span><i style="background: #fff; border: 1px solid var(--contorno)"></i>Livre (clica para marcar)</span>
         </div>
@@ -67,7 +67,7 @@ export function paginaCalendario(raiz, _parametro, estado) {
                 <div class="nota">${esc(dataEHora(m.inicio))} - ${esc(nomeDe(m.instrutorId))}</div>
               </div>
               <div class="botoes">
-                <button class="botao pequeno" data-aceitar="${esc(m.id)}">Aceitar</button>
+                <button class="botao principal pequeno" data-aceitar="${esc(m.id)}">Aceitar</button>
                 <button class="botao secundario pequeno" data-recusar="${esc(m.id)}">Recusar</button>
               </div>
             </div>`).join("")}
@@ -127,7 +127,7 @@ async function executar(acao, sucesso) {
 
 /** Janela para marcar uma aula num bloco livre. Fica fora do #app para não desaparecer quando os dados mudam. */
 function abrirNovaMarcacao(instrutorId, inicio) {
-  const doInstrutor = alunos().filter((a) => a.instrutorId === instrutorId);
+  const doInstrutor = alunos().filter((a) => a.instrutorId === instrutorId && estaAtivo(a));
   const janela = document.createElement("dialog");
   janela.innerHTML = `
     <form method="dialog">

@@ -1,6 +1,31 @@
 package pt.cadernetadigital.app.ui.instrutor
 
-import android.widget.Toast
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.text.style.TextAlign
+import pt.cadernetadigital.app.model.DURACAO_MAX
+import pt.cadernetadigital.app.model.DURACAO_MIN
+import pt.cadernetadigital.app.model.PASSO_DURACAO
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.fadeIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Icon
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import kotlinx.coroutines.delay
+import kotlin.time.Duration.Companion.milliseconds
+import pt.cadernetadigital.app.R
+import pt.cadernetadigital.app.ui.theme.FormaBotao
+import pt.cadernetadigital.app.ui.theme.coresAcaoPrincipal
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -41,7 +66,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -53,8 +77,6 @@ import pt.cadernetadigital.app.model.DURACOES_AULA
 import pt.cadernetadigital.app.model.competenciasATreinar
 import pt.cadernetadigital.app.ui.componentes.BarraTopo
 import pt.cadernetadigital.app.ui.componentes.CaixaErro
-import pt.cadernetadigital.app.ui.componentes.Chip
-import pt.cadernetadigital.app.ui.componentes.TipoChip
 import pt.cadernetadigital.app.ui.dataEHora
 import pt.cadernetadigital.app.ui.theme.Contorno
 import pt.cadernetadigital.app.ui.theme.ContornoForte
@@ -70,79 +92,92 @@ fun RegistarAulaScreen(
     viewModel: RegistarAulaViewModel = viewModel(factory = RegistarAulaViewModel.Factory),
 ) {
     val estado by viewModel.estado.collectAsStateWithLifecycle()
-    val contexto = LocalContext.current
     var proxima by rememberSaveable { mutableStateOf<Long?>(null) }
+    // Guarda que a próxima aula já foi pedida: se o ecrã rodar durante a confirmação, não a marca outra vez.
+    var proximaPedida by rememberSaveable { mutableStateOf(false) }
     val sugestoes = remember(ocupados) { HorarioEscola.proximosBlocosLivres(System.currentTimeMillis(), ocupados) }
 
     LaunchedEffect(estado.guardada) {
         if (estado.guardada) {
-            Toast.makeText(contexto, "Aula guardada", Toast.LENGTH_SHORT).show()
-            proxima?.let(aoMarcarProxima)
+            if (!proximaPedida) {
+                proximaPedida = true
+                proxima?.let(aoMarcarProxima)
+            }
+            delay(900.milliseconds) // tempo para ver a confirmação
             aoGuardar()
         }
     }
 
+    // O gesto de voltar do Android (deslizar a partir da borda) fechava o ecrã e perdiam-se as notas.
+    // Agora, se já há alguma coisa preenchida, pergunta antes de sair.
+    val temDados = estado.notas.isNotEmpty() || estado.observacoes.isNotBlank()
+    var confirmarSaida by remember { mutableStateOf(false) }
+    val voltar = { if (temDados && !estado.guardada) confirmarSaida = true else aoVoltar() }
+    BackHandler(enabled = temDados && !estado.guardada && !estado.aGuardar) { confirmarSaida = true }
+    if (confirmarSaida) {
+        AlertDialog(
+            onDismissRequest = { confirmarSaida = false },
+            title = { Text("Sair sem guardar?") },
+            text = { Text("As notas desta aula ainda não foram guardadas e perdem-se.") },
+            confirmButton = {
+                TextButton(onClick = { confirmarSaida = false; aoVoltar() }) {
+                    Text("Sair", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = { TextButton(onClick = { confirmarSaida = false }) { Text("Continuar a registar") } },
+        )
+    }
+
+    // Duração fora das rápidas (45, 60, 90): mostra os botões de menos e mais.
+    var outraDuracao by rememberSaveable { mutableStateOf(estado.duracaoMin !in DURACOES_AULA) }
+
     val aTreinar = item?.let { competenciasATreinar(it.prontidao).filter { t -> t.emFalta } }
         .orEmpty().map { it.competencia.id }.toSet()
 
+    Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize().imePadding()) {
         BarraTopo(
             "Registar aula",
             subtitulo = "${item?.aluno?.nome ?: "Aluno"} - ${dataEHora(viewModel.inicio)}",
-            aoVoltar = aoVoltar,
+            aoVoltar = voltar,
         )
 
         Column(
             Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
+            Spacer(Modifier.height(10.dp))
             Titulo("Duração")
             Escolhas(
-                opcoes = DURACOES_AULA,
-                escolhida = estado.duracaoMin,
-                texto = { "$it min" },
-                aoEscolher = viewModel::escolherDuracao,
+                opcoes = DURACOES_AULA + OUTRA_DURACAO,
+                escolhida = if (outraDuracao) OUTRA_DURACAO else estado.duracaoMin,
+                texto = { if (it == OUTRA_DURACAO) "Outra" else "$it min" },
+                aoEscolher = { min ->
+                    outraDuracao = min == OUTRA_DURACAO
+                    if (min != OUTRA_DURACAO) viewModel.escolherDuracao(min)
+                },
                 descricao = "Duração",
                 emPilula = true,
             )
+            if (outraDuracao) {
+                AcertarDuracao(estado.duracaoMin ?: 60, viewModel::escolherDuracao)
+            }
 
             Spacer(Modifier.height(6.dp))
             Row(verticalAlignment = Alignment.Bottom) {
                 Titulo("Competências", Modifier.weight(1f))
                 Text(
-                    if (estado.notas.size == 1) "1 avaliada" else "${estado.notas.size} avaliadas",
+                    "${estado.notas.size} de 12 avaliadas",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            Text(
-                "Só as competências tocadas ficam gravadas",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
 
-            Competencias.TODAS.forEach { c ->
-                Surface(
-                    shape = MaterialTheme.shapes.medium,
-                    color = MaterialTheme.colorScheme.surface,
-                    border = androidx.compose.foundation.BorderStroke(1.dp, Contorno),
-                ) {
-                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(c.nome, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-                            if (c.id in aTreinar) Chip("A treinar", TipoChip.AVISO)
-                        }
-                        Escolhas(
-                            opcoes = (1..5).toList(),
-                            escolhida = estado.notas[c.id],
-                            texto = { it.toString() },
-                            aoEscolher = { viewModel.darNota(c.id, it) },
-                            descricao = c.nome,
-                            emPilula = false,
-                        )
-                    }
-                }
-            }
+            val (primeiro, resto) = Competencias.TODAS.partition { it.id in aTreinar }
+            if (primeiro.isNotEmpty()) Titulo("A treinar")
+            primeiro.forEach { c -> CartaoCompetencia(c.nome, c.id, estado.notas[c.id], aTreinar = true, viewModel::darNota) }
+            if (primeiro.isNotEmpty()) Titulo("Outras competências")
+            resto.forEach { c -> CartaoCompetencia(c.nome, c.id, estado.notas[c.id], aTreinar = false, viewModel::darNota) }
 
             Spacer(Modifier.height(6.dp))
             Titulo("Observações (opcional)")
@@ -161,7 +196,7 @@ fun RegistarAulaScreen(
 
             if (sugestoes.isNotEmpty()) {
                 Spacer(Modifier.height(6.dp))
-                Titulo("Marcar a próxima aula (opcional)")
+                Titulo("Marcar a próxima aula")
                 Text(
                     "Primeiros horários livres na tua agenda",
                     style = MaterialTheme.typography.bodySmall,
@@ -184,6 +219,8 @@ fun RegistarAulaScreen(
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 estado.erro?.let { CaixaErro(it) }
                 Button(
+                    shape = FormaBotao,
+                    colors = coresAcaoPrincipal(),
                     onClick = { viewModel.guardar(item?.aulas.orEmpty()) },
                     enabled = !estado.aGuardar,
                     modifier = Modifier.fillMaxWidth().height(54.dp),
@@ -208,11 +245,123 @@ fun RegistarAulaScreen(
             }
         }
     }
+    ConfirmacaoGuardada(visivel = estado.guardada, modo = viewModel.modo)
+    }
 }
+
+/** Confirmação curta depois de guardar: um visto que aparece a crescer, por cima do ecrã. */
+@Composable
+private fun ConfirmacaoGuardada(visivel: Boolean, modo: String) {
+    AnimatedVisibility(visible = visivel, enter = fadeIn(), modifier = Modifier.fillMaxSize()) {
+        val escala = remember { Animatable(0.6f) }
+        LaunchedEffect(Unit) { escala.animateTo(1f, spring(dampingRatio = 0.5f, stiffness = 400f)) }
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.94f))
+                .semantics { liveRegion = LiveRegionMode.Assertive },
+            contentAlignment = Alignment.Center,
+        ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Box(
+                    Modifier
+                        .size(88.dp)
+                        .graphicsLayer { scaleX = escala.value; scaleY = escala.value }
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primary),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        painterResource(R.drawable.ic_certo),
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onPrimary,
+                        modifier = Modifier.size(44.dp),
+                    )
+                }
+                Text("Aula guardada", style = MaterialTheme.typography.titleLarge)
+                Text(
+                    if (modo == "A") "Já está no servidor." else "Fica no telemóvel e é enviada quando houver rede.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+/** Uma competência com as notas de 1 a 5. */
+@Composable
+private fun CartaoCompetencia(nome: String, id: Int, nota: Int?, aTreinar: Boolean, aoDarNota: (Int, Int) -> Unit) {
+    Surface(
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surface,
+        border = androidx.compose.foundation.BorderStroke(1.dp, if (aTreinar) AmbarClaroBorda else Contorno),
+    ) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(nome, style = MaterialTheme.typography.titleSmall)
+            Escolhas(
+                opcoes = (1..5).toList(),
+                escolhida = nota,
+                texto = { it.toString() },
+                aoEscolher = { aoDarNota(id, it) },
+                descricao = nome,
+                emPilula = false,
+            )
+        }
+    }
+}
+
+private val AmbarClaroBorda = androidx.compose.ui.graphics.Color(0xFFF1C9B5)
 
 @Composable
 private fun Titulo(texto: String, modifier: Modifier = Modifier) {
     Text(texto, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.secondary, modifier = modifier)
+}
+
+/** Valor do botão "Outra" na fila das durações (não é uma duração). */
+private const val OUTRA_DURACAO = -1
+
+/** Menos e mais para acertar a duração, de 15 em 15 minutos, entre 15 min e 4 h. */
+@Composable
+private fun AcertarDuracao(minutos: Int, aoMudar: (Int) -> Unit) {
+    val vibracao = LocalHapticFeedback.current
+    fun mudar(novo: Int) {
+        vibracao.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        aoMudar(novo)
+    }
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        OutlinedButton(
+            onClick = { mudar(minutos - PASSO_DURACAO) },
+            enabled = minutos - PASSO_DURACAO >= DURACAO_MIN,
+            shape = FormaBotao,
+            modifier = Modifier.size(56.dp, 48.dp).semantics { contentDescription = "Menos 15 minutos" },
+            contentPadding = PaddingValues(0.dp),
+        ) { Icon(painterResource(R.drawable.ic_menos), contentDescription = null) }
+        Text(
+            formatarDuracao(minutos),
+            style = MaterialTheme.typography.titleMedium,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
+        )
+        OutlinedButton(
+            onClick = { mudar(minutos + PASSO_DURACAO) },
+            enabled = minutos + PASSO_DURACAO <= DURACAO_MAX,
+            shape = FormaBotao,
+            modifier = Modifier.size(56.dp, 48.dp).semantics { contentDescription = "Mais 15 minutos" },
+            contentPadding = PaddingValues(0.dp),
+        ) { Icon(painterResource(R.drawable.ic_mais), contentDescription = null) }
+    }
+}
+
+/** 75 -> "1 h 15 min", 45 -> "45 min", 120 -> "2 h". */
+private fun formatarDuracao(minutos: Int): String {
+    val h = minutos / 60
+    val m = minutos % 60
+    return when {
+        h == 0 -> "$m min"
+        m == 0 -> "$h h"
+        else -> "$h h $m min"
+    }
 }
 
 /**
@@ -228,7 +377,8 @@ private fun <T> Escolhas(
     descricao: String,
     emPilula: Boolean,
 ) {
-    val forma = if (emPilula) RoundedCornerShape(50) else RoundedCornerShape(10.dp)
+    val forma = if (emPilula) RoundedCornerShape(12.dp) else RoundedCornerShape(10.dp)
+    val vibracao = LocalHapticFeedback.current
     Row(
         Modifier
             .fillMaxWidth()
@@ -266,7 +416,10 @@ private fun <T> Escolhas(
                             forma,
                         ) else Modifier,
                     )
-                    .selectable(selected = sel, role = Role.RadioButton, onClick = { aoEscolher(opcao) })
+                    .selectable(selected = sel, role = Role.RadioButton, onClick = {
+                        vibracao.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        aoEscolher(opcao)
+                    })
                     .semantics { contentDescription = "$descricao: ${texto(opcao)}" },
             ) {
                 Text(texto(opcao), style = MaterialTheme.typography.labelLarge, color = corTexto)

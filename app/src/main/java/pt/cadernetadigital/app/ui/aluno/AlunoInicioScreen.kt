@@ -1,6 +1,7 @@
 package pt.cadernetadigital.app.ui.aluno
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,7 +18,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -38,10 +38,11 @@ import pt.cadernetadigital.app.ui.componentes.Avatar
 import pt.cadernetadigital.app.ui.componentes.CaixaErro
 import pt.cadernetadigital.app.ui.componentes.Cartao
 import pt.cadernetadigital.app.ui.componentes.Chip
+import pt.cadernetadigital.app.ui.componentes.EsqueletoCartoes
 import pt.cadernetadigital.app.ui.dataCurta
 import pt.cadernetadigital.app.ui.dataEHora
-import pt.cadernetadigital.app.ui.theme.AmbarClaro
-import pt.cadernetadigital.app.ui.theme.AmbarTexto
+import pt.cadernetadigital.app.ui.theme.LaranjaClaro
+import pt.cadernetadigital.app.ui.theme.LaranjaTexto
 import pt.cadernetadigital.app.ui.theme.Contorno
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.material3.Surface
@@ -59,7 +60,10 @@ fun AlunoInicioScreen(
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         Row(
-            Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 20.dp, bottom = 8.dp),
+            Modifier
+                .fillMaxWidth()
+                .background(MaterialTheme.colorScheme.primaryContainer)
+                .padding(start = 20.dp, end = 12.dp, top = 20.dp, bottom = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f)) {
@@ -80,9 +84,7 @@ fun AlunoInicioScreen(
 
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             when {
-                estado.aCarregar -> Box(Modifier.fillMaxWidth().padding(40.dp), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator()
-                }
+                estado.aCarregar -> EsqueletoCartoes(3)
                 estado.erro != null -> CaixaErro(estado.erro)
                 else -> {
                     val proxima = estado.proximaAula
@@ -114,13 +116,13 @@ fun AlunoInicioScreen(
 
                     estado.pedidos.firstOrNull()?.let { pedido ->
                         Surface(
-                            color = AmbarClaro,
+                            color = LaranjaClaro,
                             shape = MaterialTheme.shapes.large,
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             Column(Modifier.padding(14.dp)) {
-                                Text("Pedido: ${dataEHora(pedido.inicio)}", style = MaterialTheme.typography.titleSmall, color = AmbarTexto)
-                                Text("À espera de confirmação", style = MaterialTheme.typography.bodySmall, color = AmbarTexto)
+                                Text("Pedido: ${dataEHora(pedido.inicio)}", style = MaterialTheme.typography.titleSmall, color = LaranjaTexto)
+                                Text("À espera de confirmação", style = MaterialTheme.typography.bodySmall, color = LaranjaTexto)
                             }
                         }
                     }

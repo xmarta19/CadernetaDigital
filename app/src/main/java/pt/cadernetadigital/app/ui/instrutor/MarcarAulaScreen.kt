@@ -1,6 +1,7 @@
 package pt.cadernetadigital.app.ui.instrutor
 
 import androidx.compose.foundation.layout.Arrangement
+import pt.cadernetadigital.app.ui.theme.FormaBotao
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -20,6 +21,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -52,8 +54,9 @@ fun MarcarAulaScreen(
     var alunoId by rememberSaveable { mutableStateOf(alunoInicial) }
     var diaEscolhido by rememberSaveable { mutableStateOf(diaInicial.toEpochDay()) }
     var inicio by rememberSaveable { mutableStateOf(inicioInicial) }
-    var aMarcar by rememberSaveable { mutableStateOf(false) }
-    val dia = LocalDate.ofEpochDay(diaEscolhido)
+    // remember e não rememberSaveable: ao rodar o ecrã, a marcação em curso já não consegue desligar este estado.
+    var aMarcar by remember { mutableStateOf(false) }
+    val dia = LocalDate.ofEpochDay(diaEscolhido).takeIf { it in dias } ?: dias.first()
 
     val blocos = HorarioEscola.horasDoDia(dia).map { h ->
         val i = HorarioEscola.inicioDoBloco(dia, h)
@@ -61,11 +64,18 @@ fun MarcarAulaScreen(
     }
 
     Column(Modifier.fillMaxSize()) {
-        BarraTopo("Marcar aula", subtitulo = "Na tua agenda, fica logo marcada", aoVoltar = aoVoltar)
+        BarraTopo("Marcar aula", aoVoltar = aoVoltar)
         Column(
             Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            // Dia e horário primeiro: têm sempre o mesmo tamanho. A lista de alunos cresce, por isso fica no fim.
+            Text("Dia", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.secondary)
+            FaixaDias(dias, dia, aoEscolher = { diaEscolhido = it.toEpochDay(); inicio = null })
+
+            Text("Horário - ${diaCurto(dia)}", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.secondary)
+            GrelhaBlocos(blocos, inicio, aoEscolher = { inicio = it }, colunas = 4)
+
             Text("Aluno", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.secondary)
             if (estado.alunos.isEmpty()) {
                 Text("Ainda não tens alunos.", style = MaterialTheme.typography.bodyMedium)
@@ -79,15 +89,6 @@ fun MarcarAulaScreen(
                     )
                 }
             }
-
-            Text("Dia", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.secondary)
-            FaixaDias(dias, dia, aoEscolher = { diaEscolhido = it.toEpochDay(); inicio = null })
-
-            Text("Horário - ${diaCurto(dia)}", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.secondary)
-            GrelhaBlocos(blocos, inicio, aoEscolher = { inicio = it }, colunas = 4)
-            estado.mensagem?.let {
-                Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
-            }
         }
 
         Surface(color = MaterialTheme.colorScheme.surface) {
@@ -99,6 +100,7 @@ fun MarcarAulaScreen(
                     style = MaterialTheme.typography.titleSmall,
                 )
                 Button(
+                    shape = FormaBotao,
                     onClick = {
                         val a = alunoId
                         if (a != null && escolhido != null) {

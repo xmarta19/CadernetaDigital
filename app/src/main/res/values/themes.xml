@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-
-    <style name="Theme.CadernetaDigital" parent="android:Theme.Material.Light.NoActionBar" />
+    <!-- Fundo igual ao da app, para não haver um clarão branco ao abrir. -->
+    <style name="Theme.CadernetaDigital" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/fundo</item>
+    </style>
 </resources>

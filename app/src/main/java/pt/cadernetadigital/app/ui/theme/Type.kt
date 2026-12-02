@@ -10,20 +10,21 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import pt.cadernetadigital.app.R
 
-// Letra Inter (licença SIL Open Font License), ficheiro variável em res/font/inter.ttf.
+// Letra Atkinson Hyperlegible Next (licença SIL Open Font License), ficheiro variável em res/font/atkinson.ttf.
+// Foi desenhada para se ler bem e depressa, o que ajuda dentro do carro e para quem vê pior.
 // Um só ficheiro dá os 4 pesos usados na app.
 @OptIn(ExperimentalTextApi::class)
-private fun inter(peso: FontWeight) = Font(
-    resId = R.font.inter,
+private fun atkinson(peso: FontWeight) = Font(
+    resId = R.font.atkinson,
     weight = peso,
     variationSettings = FontVariation.Settings(FontVariation.weight(peso.weight)),
 )
 
-val Inter: FontFamily = FontFamily(
-    inter(FontWeight.Normal),
-    inter(FontWeight.Medium),
-    inter(FontWeight.SemiBold),
-    inter(FontWeight.Bold),
+val Letra: FontFamily = FontFamily(
+    atkinson(FontWeight.Normal),
+    atkinson(FontWeight.Medium),
+    atkinson(FontWeight.SemiBold),
+    atkinson(FontWeight.Bold),
 )
 
 private fun estilo(
@@ -32,11 +33,13 @@ private fun estilo(
     altura: Int,
     espacamento: Double = 0.0,
 ) = TextStyle(
-    fontFamily = Inter,
+    fontFamily = Letra,
     fontWeight = peso,
     fontSize = tamanho.sp,
     lineHeight = altura.sp,
     letterSpacing = espacamento.sp,
+    // Algarismos com a mesma largura, para horas e números ficarem alinhados.
+    fontFeatureSettings = "tnum",
 )
 
 val Typography = Typography(

@@ -17,10 +17,15 @@ service cloud.firestore {
       return get(caminho('users', uid)).data;
     }
 
-    function temPerfil(perfil) {
+    // Tem perfil e o perfil não foi desativado pela escola. Quem foi desativado não faz nada.
+    function ativo() {
       return autenticado()
         && exists(caminho('users', request.auth.uid))
-        && utilizador(request.auth.uid).role == perfil;
+        && utilizador(request.auth.uid).get('ativo', true) == true;
+    }
+
+    function temPerfil(perfil) {
+      return ativo() && utilizador(request.auth.uid).role == perfil;
     }
 
     // Secretaria e admin gerem a escola no painel web.
@@ -47,23 +52,87 @@ service cloud.firestore {
     // Perfis
 
     match /users/{uid} {
-      // O próprio, o instrutor dos seus alunos, e a secretaria e o admin.
+      // O próprio (mesmo desativado, para a app saber e avisar), o instrutor dos seus alunos,
+      // e a secretaria e o admin.
       allow read: if autenticado() && (
         request.auth.uid == uid
-        || resource.data.get('instrutorId', null) == request.auth.uid
+        || (ativo() && resource.data.get('instrutorId', null) == request.auth.uid)
         || gestao()
       );
 
+      // Desativar ou reativar o acesso: só muda o campo "ativo". Ninguém se desativa a si próprio,
+      // e a secretaria só mexe em alunos e instrutores.
+      allow update: if gestao()
+        && uid != request.auth.uid
+        && soMuda(['ativo'])
+        && request.resource.data.ativo is bool
+        && (temPerfil('admin') || resource.data.role in ['aluno', 'instrutor']);
+
       // No primeiro login com Google, o utilizador cria o seu perfil a partir do convite.
       // Tem de ser exatamente igual ao convite: ninguém escolhe o próprio perfil.
-      allow create: if emailVerificado()
+      // O convite é apagado no mesmo lote, para não poder voltar a ser usado.
+      allow create: if (emailVerificado()
         && request.auth.uid == uid
         && exists(caminho('convites', meuEmail()))
         && request.resource.data.keys().hasOnly(['nome', 'role', 'email', 'instrutorId'])
         && request.resource.data.nome == meuConvite().nome
         && request.resource.data.role == meuConvite().role
         && request.resource.data.email == meuEmail()
-        && request.resource.data.get('instrutorId', null) == meuConvite().get('instrutorId', null);
+        && request.resource.data.get('instrutorId', null) == meuConvite().get('instrutorId', null)
+        && !existsAfter(caminho('convites', meuEmail())))
+        // Ou quem entra com email e password ativa a conta com o código que a escola lhe deu.
+        // O perfil tem de ser igual ao da ativação, e a ativação é apagada no mesmo lote.
+        || (autenticado()
+          && request.auth.uid == uid
+          && request.auth.token.email != null
+          && request.resource.data.keys().hasOnly(['nome', 'role', 'email', 'instrutorId', 'ativacao'])
+          && request.resource.data.ativacao is string
+          && exists(caminho('ativacoes', request.resource.data.ativacao))
+          && minhaAtivacao(request.resource.data.ativacao).email == meuEmail()
+          && request.resource.data.email == meuEmail()
+          && request.resource.data.nome == minhaAtivacao(request.resource.data.ativacao).nome
+          && request.resource.data.role == minhaAtivacao(request.resource.data.ativacao).role
+          && request.resource.data.get('instrutorId', null) == minhaAtivacao(request.resource.data.ativacao).get('instrutorId', null)
+          && !existsAfter(caminho('ativacoes', request.resource.data.ativacao)));
+    }
+
+    function minhaAtivacao(codigo) {
+      return get(caminho('ativacoes', codigo)).data;
+    }
+
+    // Códigos de ativação de quem entra com email e password (ID do documento = código).
+    // O código é o segredo: só quem o sabe e entrou com o email certo consegue ler a ativação.
+    function ativacaoValida(d, codigo) {
+      return codigo.matches('^[2-9A-HJ-NP-Z]{8}$')
+        && d.keys().hasOnly(['email', 'nome', 'role', 'instrutorId', 'criadoPor', 'criadoEm'])
+        && d.email is string && d.email == d.email.lower() && d.email.matches('^[^@ ]+@[^@ ]+[.][^@ ]+$')
+        && d.nome is string && d.nome.size() >= 2 && d.nome.size() <= 80
+        && d.role in ['aluno', 'instrutor', 'secretaria', 'admin']
+        && d.criadoPor == request.auth.uid
+        && d.criadoEm is int
+        && (d.role == 'aluno'
+              ? (d.instrutorId is string && utilizador(d.instrutorId).role == 'instrutor')
+              : !('instrutorId' in d));
+    }
+
+    match /ativacoes/{codigo} {
+      // Ler uma a uma: a secretaria e o admin, ou quem tem o código e entrou com esse email.
+      allow get: if gestao()
+        || (autenticado() && request.auth.token.email != null && resource.data.email == meuEmail());
+      // Só a secretaria e o admin veem a lista.
+      allow list: if gestao();
+
+      // A secretaria cria códigos para alunos e instrutores. Só o admin os cria para secretarias e admins.
+      allow create: if gestao()
+        && ativacaoValida(request.resource.data, codigo)
+        && (temPerfil('admin') || request.resource.data.role in ['aluno', 'instrutor']);
+
+      // Apagar: a escola (cancelar o código) ou a própria pessoa, ao criar o perfil no mesmo lote.
+      allow delete: if gestao()
+        || (autenticado()
+          && request.auth.token.email != null
+          && resource.data.email == meuEmail()
+          && existsAfter(caminho('users', request.auth.uid)));
     }
 
     // Convites da escola (ID do documento = email em minúsculas).
@@ -90,8 +159,12 @@ service cloud.firestore {
         && conviteValido(request.resource.data, email)
         && (temPerfil('admin') || request.resource.data.role in ['aluno', 'instrutor']);
 
-      allow delete: if gestao()
-        && (temPerfil('admin') || resource.data.role in ['aluno', 'instrutor']);
+      // A escola apaga convites por usar. A própria pessoa apaga o seu ao criar o perfil, no mesmo lote.
+      allow delete: if (gestao()
+          && (temPerfil('admin') || resource.data.role in ['aluno', 'instrutor']))
+        || (emailVerificado()
+          && meuEmail() == email
+          && existsAfter(caminho('users', request.auth.uid)));
     }
 
     // Aulas
@@ -116,8 +189,10 @@ service cloud.firestore {
         && d.id == lessonId
         && d.instrutorId == request.auth.uid
         && d.data is int
+        // Não se regista uma aula que ainda não começou (10 minutos de folga para relógios adiantados).
+        && d.data <= request.time.toMillis() + 600000
         && d.criadoEm is int
-        && d.duracaoMin in [45, 60, 90]
+        && d.duracaoMin is int && d.duracaoMin >= 15 && d.duracaoMin <= 240 && d.duracaoMin % 15 == 0
         && avaliacoesValidas(d.avaliacoes)
         && d.observacoes is string
         && d.observacoes.size() <= 1000;
@@ -126,7 +201,7 @@ service cloud.firestore {
     match /lessons/{lessonId} {
       // O instrutor e o aluno da aula, e o admin. A secretaria não lê as aulas (tem as notas).
       // Ler uma aula que ainda não existe é preciso na transação de gravação.
-      allow read: if autenticado() && (
+      allow read: if ativo() && (
         (resource == null && temPerfil('instrutor'))
         || resource.data.instrutorId == request.auth.uid
         || resource.data.alunoId == request.auth.uid
@@ -153,7 +228,7 @@ service cloud.firestore {
     }
 
     match /resumos/{alunoId} {
-      allow read: if autenticado() && (
+      allow read: if ativo() && (
         request.auth.uid == alunoId
         || (resource == null && temPerfil('instrutor'))
         || resource.data.instrutorId == request.auth.uid
@@ -196,7 +271,7 @@ service cloud.firestore {
     }
 
     match /estatisticas/{instrutorId} {
-      allow read: if autenticado() && (request.auth.uid == instrutorId || gestao());
+      allow read: if ativo() && (request.auth.uid == instrutorId || gestao());
 
       // Só o próprio instrutor, junto com uma aula nova, e com os números certos.
       allow create: if temPerfil('instrutor') && request.auth.uid == instrutorId
@@ -235,13 +310,13 @@ service cloud.firestore {
 
     match /marcacoes/{id} {
       // O instrutor e o aluno da marcação, e a secretaria e o admin.
-      allow read: if autenticado() && (
+      allow read: if ativo() && (
         resource.data.instrutorId == eu()
         || resource.data.alunoId == eu()
         || gestao()
       );
 
-      allow create: if autenticado() && marcacaoValida(request.resource.data, id) && (
+      allow create: if ativo() && marcacaoValida(request.resource.data, id) && (
         // O instrutor marca na sua agenda, para um aluno seu.
         (temPerfil('instrutor')
           && request.resource.data.instrutorId == eu()
@@ -258,7 +333,7 @@ service cloud.firestore {
           && alunoDe(request.resource.data.alunoId, request.resource.data.instrutorId))
       );
 
-      allow update: if autenticado() && (
+      allow update: if ativo() && (
         // Aceitar um pedido: o instrutor dessa agenda, a secretaria ou o admin.
         (resource.data.estado == 'PEDIDA'
           && request.resource.data.estado == 'MARCADA'
@@ -273,7 +348,7 @@ service cloud.firestore {
       );
 
       // Cancelar ou recusar (aulas já realizadas não se apagam).
-      allow delete: if autenticado() && resource.data.estado != 'REALIZADA' && (
+      allow delete: if ativo() && resource.data.estado != 'REALIZADA' && (
         resource.data.instrutorId == eu()
         || gestao()
         || (resource.data.alunoId == eu() && resource.data.estado == 'PEDIDA')
@@ -283,7 +358,7 @@ service cloud.firestore {
     // Ocupação dos blocos: só instrutor e hora, sem o aluno.
     // É o que o aluno lê para ver os horários livres do seu instrutor.
     match /ocupacao/{id} {
-      allow read: if autenticado() && (
+      allow read: if ativo() && (
         resource == null
         || resource.data.instrutorId == eu()
         || resource.data.instrutorId == utilizador(eu()).get('instrutorId', null)
@@ -291,14 +366,14 @@ service cloud.firestore {
       );
 
       // Criada e apagada sempre junto com a marcação do mesmo ID.
-      allow create: if autenticado()
+      allow create: if ativo()
         && !exists(caminho('marcacoes', id))
         && existsAfter(caminho('marcacoes', id))
         && request.resource.data.keys().hasOnly(['instrutorId', 'inicio'])
         && request.resource.data.instrutorId == getAfter(caminho('marcacoes', id)).data.instrutorId
         && request.resource.data.inicio == getAfter(caminho('marcacoes', id)).data.inicio;
 
-      allow delete: if autenticado()
+      allow delete: if ativo()
         && exists(caminho('marcacoes', id))
         && !existsAfter(caminho('marcacoes', id));
     }

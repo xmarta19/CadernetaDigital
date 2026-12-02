@@ -1,5 +1,32 @@
 // Partes de página usadas em mais do que um sítio.
 import { esc, formatarMedia, MEDIA_MINIMA, COMPETENCIAS } from "../util.js";
+import { eAdmin, estaAtivo, avisar, mensagemDeErro } from "../app.js";
+import { mudarAcesso } from "../acoes.js";
+
+/** Botão para desativar ou reativar o acesso de uma pessoa (a secretaria só mexe em alunos e instrutores). */
+export function botaoAcesso(u) {
+  if (!eAdmin() && u.role !== "aluno" && u.role !== "instrutor") return "";
+  return estaAtivo(u)
+    ? `<button class="botao perigo pequeno" data-acesso="${esc(u.id)}" data-ativo="false" data-nome="${esc(u.nome)}">Desativar acesso</button>`
+    : `<button class="botao secundario pequeno" data-acesso="${esc(u.id)}" data-ativo="true" data-nome="${esc(u.nome)}">Reativar</button>`;
+}
+
+/** Liga os botões de acesso de uma página. Pede confirmação antes de desativar. */
+export function ligarBotoesAcesso(raiz) {
+  raiz.querySelectorAll("[data-acesso]").forEach((b) =>
+    b.addEventListener("click", async () => {
+      const ativo = b.dataset.ativo === "true";
+      const nome = b.dataset.nome;
+      if (!ativo && !confirm(`Desativar o acesso de ${nome}? Deixa de conseguir entrar, mas os dados ficam guardados e podes reativar.`)) return;
+      try {
+        await mudarAcesso(b.dataset.acesso, ativo);
+        avisar(ativo ? `${nome} pode voltar a entrar` : `Acesso de ${nome} desativado`);
+      } catch (e) {
+        console.warn(e);
+        avisar(mensagemDeErro(e));
+      }
+    }));
+}
 
 /** Barras horizontais com a média de cada competência e a linha do mínimo 4. medias: { [id]: número | null } */
 export function barrasCompetencias(medias) {

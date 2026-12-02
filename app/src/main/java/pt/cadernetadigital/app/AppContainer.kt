@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import pt.cadernetadigital.app.data.AulasFirestore
+import pt.cadernetadigital.app.data.ContaDesativadaException
 import pt.cadernetadigital.app.data.AuthRepository
 import pt.cadernetadigital.app.data.LessonRepository
 import pt.cadernetadigital.app.data.MarcacoesFirestore
@@ -81,6 +82,35 @@ class AppContainer(context: Context) {
         return userRepository.utilizadorGuardado(uid)
     }
 
+    /**
+     * Volta a ler o perfil do Firestore e atualiza a cópia no telemóvel.
+     * Assim, se a escola mudar o nome ou o instrutor de um aluno, a app fica a saber
+     * (os ecrãs usam o perfil novo da próxima vez que abrirem). Sem rede, fica o que estava.
+     */
+    suspend fun atualizarPerfil(): Boolean {
+        if (!firebaseConfigurado) return true
+        val conta = authRepository.contaAtual ?: return true
+        return try {
+            userRepository.obterUtilizador(conta)
+            true
+        } catch (_: ContaDesativadaException) {
+            avisoLogin = MENSAGEM_DESATIVADA
+            false
+        } catch (e: Exception) {
+            android.util.Log.w("Perfil", "Não foi possível atualizar o perfil", e)
+            true
+        }
+    }
+
+    /** Mensagem para mostrar no ecrã de login (por exemplo, depois de a conta ser desativada). Lê-se uma vez. */
+    private var avisoLogin: String? = null
+
+    fun consumirAvisoLogin(): String? = avisoLogin.also { avisoLogin = null }
+
+    companion object {
+        const val MENSAGEM_DESATIVADA = "A tua conta foi desativada. Fala com a escola."
+    }
+
     /** Perfil de quem já tem sessão iniciada, para abrir a app no ecrã certo. */
     fun perfilComSessao(): Perfil? = utilizadorAtual()?.perfil
 
@@ -90,6 +120,7 @@ class AppContainer(context: Context) {
      */
     suspend fun terminarSessaoEApagarDados() {
         terminarSessao()
+        pt.cadernetadigital.app.ui.ficha.FichaPdf.apagarTodas(appContext)
         alunoDao.apagarTudo()
         aulaDao.apagarTudo()
         marcacaoDao.apagarTudo()

@@ -3,15 +3,15 @@ package pt.cadernetadigital.app.ui.componentes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.graphics.Color
-import pt.cadernetadigital.app.ui.theme.Ambar
+import pt.cadernetadigital.app.ui.theme.Laranja
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -41,7 +41,7 @@ fun diaCurto(dia: LocalDate) = "${nomeDia(dia)}, ${dia.dayOfMonth} ${MESES[dia.m
 
 /**
  * Faixa de dias (Seg 30, Ter 1...) em que só um fica escolhido.
- * Os dias em [comAviso] levam um ponto âmbar (por exemplo, dias com pedidos por responder).
+ * Os dias em [comAviso] levam um ponto laranja (por exemplo, dias com pedidos por responder).
  */
 @Composable
 fun FaixaDias(
@@ -58,23 +58,23 @@ fun FaixaDias(
                 verticalArrangement = Arrangement.Center,
                 modifier = Modifier
                     .weight(1f)
-                    .height(64.dp)
+                    .aspectRatio(1f)
                     .clip(RoundedCornerShape(16.dp))
-                    .background(if (sel) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.surface)
-                    .border(1.dp, if (sel) MaterialTheme.colorScheme.onSurface else Contorno, RoundedCornerShape(16.dp))
+                    .background(if (sel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface)
+                    .border(1.dp, if (sel) MaterialTheme.colorScheme.primary else Contorno, RoundedCornerShape(16.dp))
                     .selectable(selected = sel, role = Role.Tab, onClick = { aoEscolher(dia) })
                     .semantics {
                         contentDescription = diaCurto(dia) + if (dia in comAviso) ", tem pedidos por responder" else ""
                     },
             ) {
-                val cor = if (sel) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.onSurface
+                val cor = if (sel) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
                 Text(nomeDia(dia), style = MaterialTheme.typography.labelSmall, color = cor)
                 Text("${dia.dayOfMonth}", style = MaterialTheme.typography.titleMedium, color = cor)
                 Box(
                     Modifier
                         .size(6.dp)
                         .clip(CircleShape)
-                        .background(if (dia in comAviso) Ambar else Color.Transparent),
+                        .background(if (dia in comAviso) Laranja else Color.Transparent),
                 )
             }
         }

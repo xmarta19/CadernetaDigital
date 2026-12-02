@@ -55,7 +55,7 @@ export function paginaAluno(raiz, alunoId, estado) {
 
     <div class="lado-a-lado">
       <div class="principal" style="display: flex; flex-direction: column; gap: 20px">
-        <section class="cartao" style="background: ${p.pronto ? "var(--verde-claro)" : "var(--ambar-claro)"}; border: 0">
+        <section class="cartao" style="background: ${p.pronto ? "var(--verde-claro)" : "var(--laranja-claro)"}; border: 0">
           <h2>${p.pronto ? "Pronto para exame" : "Ainda não está pronto para exame"}</h2>
           ${p.faltas.length ? `<ul>${p.faltas.map((f) => `<li>${esc(f)}</li>`).join("")}</ul>` : ""}
         </section>

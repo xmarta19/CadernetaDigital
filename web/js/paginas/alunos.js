@@ -1,7 +1,7 @@
 // Lista de alunos com o resumo de cada um (aulas, última e próxima aula, estado). Sem notas.
-import { dados, alunos, instrutores, nomeDe, eAdmin, desenhar } from "../app.js";
+import { dados, alunos, instrutores, nomeDe, eAdmin, desenhar, estaAtivo } from "../app.js";
 import { esc, dataCurta, dataEHora, MIN_AULAS } from "../util.js";
-import { estadoDoAluno } from "./comum.js";
+import { estadoDoAluno, botaoAcesso, ligarBotoesAcesso } from "./comum.js";
 
 export function paginaAlunos(raiz, _parametro, estado) {
   estado.filtro ??= "";
@@ -32,23 +32,24 @@ export function paginaAlunos(raiz, _parametro, estado) {
     <section class="cartao" style="padding: 0; overflow: hidden">
       <div class="tabela-caixa">
         <table>
-          <thead><tr><th>Aluno</th><th>Instrutor</th><th>Aulas</th><th>Última aula</th><th>Próxima aula</th><th>Estado</th></tr></thead>
+          <thead><tr><th>Aluno</th><th>Instrutor</th><th>Aulas</th><th>Última aula</th><th>Próxima aula</th><th>Estado</th><th></th></tr></thead>
           <tbody>
-            ${lista.length === 0 ? `<tr><td colspan="6" class="nota">Sem alunos.</td></tr>` : ""}
+            ${lista.length === 0 ? `<tr><td colspan="7" class="nota">Sem alunos.</td></tr>` : ""}
             ${lista.map((a) => {
               const r = resumos.get(a.id);
               const proxima = dados.marcacoes
                 .filter((m) => m.alunoId === a.id && m.inicio > agora && m.estado === "MARCADA")
                 .sort((x, y) => x.inicio - y.inicio)[0];
-              const e = estadoDoAluno(r);
+              const e = estaAtivo(a) ? estadoDoAluno(r) : { texto: "Sem acesso", tipo: "aviso" };
               const nome = eAdmin() ? `<a href="#aluno/${esc(a.id)}">${esc(a.nome)}</a>` : `<strong>${esc(a.nome)}</strong>`;
-              return `<tr>
+              return `<tr class="${estaAtivo(a) ? "" : "desativado"}">
                 <td>${nome}</td>
                 <td>${esc(nomeDe(a.instrutorId))}</td>
                 <td>${r?.aulas ?? 0} / ${MIN_AULAS}</td>
                 <td>${r ? esc(dataCurta(r.ultimaAula)) : "-"}</td>
                 <td>${proxima ? esc(dataEHora(proxima.inicio)) : `<span class="nota">Sem marcação</span>`}</td>
                 <td><span class="chip ${e.tipo}">${esc(e.texto)}</span></td>
+                <td>${botaoAcesso(a)}</td>
               </tr>`;
             }).join("")}
           </tbody>
@@ -61,4 +62,5 @@ export function paginaAlunos(raiz, _parametro, estado) {
   const procurar = raiz.querySelector("#procurar");
   procurar.addEventListener("input", () => { estado.filtro = procurar.value; desenhar(); });
   raiz.querySelector("#filtro-instrutor").addEventListener("change", (ev) => { estado.instrutor = ev.target.value; desenhar(); });
+  ligarBotoesAcesso(raiz);
 }

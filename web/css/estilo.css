@@ -1,31 +1,35 @@
-/* Painel da Caderneta Digital. Mesmas cores e letra da app Android. */
+/* Painel da Caderneta Digital. Mesmas cores e letra da app Android.
+   Regra 60-30-10: 60% branco, 30% verde (menu e o que está escolhido),
+   10% laranja (ação principal, pedidos por responder e avisos). */
 :root {
-  --verde: #0f766e;
-  --verde-escuro: #0b5a54;
-  --verde-claro: #e7f5f2;
-  --ambar: #f59e0b;
-  --ambar-texto: #8a4508;
-  --ambar-claro: #fff4e5;
+  --verde: #4f7d64;
+  --verde-escuro: #2f4a3b;
+  --verde-claro: #e3ebe4;
+  --laranja: #b4572a;
+  --laranja-texto: #8f4320;
+  --laranja-claro: #fbede6;
+  --laranja-borda: #e8b9a1;
   --erro: #b42318;
   --erro-claro: #feeceb;
-  --fundo: #f7f7f8;
+  --fundo: #ffffff;
   --superficie: #ffffff;
-  --variante: #f2f3f5;
-  --texto: #0b0f14;
-  --texto-2: #5b616e;
-  --texto-corpo: #3f4450;
-  --contorno: #ececef;
-  --contorno-forte: #dadce1;
+  --variante: #eef1ec;
+  --texto: #1e2328;
+  --texto-2: #5b635d;
+  --texto-corpo: #3f4742;
+  --contorno: #e2e6e0;
+  --contorno-forte: #cfd6cc;
   --raio: 18px;
 }
 
 * { box-sizing: border-box; }
 body {
   margin: 0;
-  font-family: Inter, system-ui, sans-serif;
+  font-family: "Atkinson Hyperlegible Next", system-ui, sans-serif;
   color: var(--texto);
   background: var(--fundo);
   font-size: 15px;
+  font-variant-numeric: tabular-nums;
 }
 h1, h2, h3 { margin: 0; letter-spacing: -0.02em; }
 h1 { font-size: 26px; }
@@ -51,7 +55,7 @@ button, input, select { font: inherit; }
 .menu {
   flex: 1 1 220px;
   max-width: 260px;
-  background: var(--superficie);
+  background: var(--verde-claro);
   border-right: 1px solid var(--contorno);
   padding: 24px 16px;
   display: flex;
@@ -68,10 +72,12 @@ button, input, select { font: inherit; }
   display: flex; align-items: center; gap: 10px; height: 40px; padding: 0 10px;
   border-radius: 10px; color: var(--texto-corpo); font-weight: 500; text-decoration: none;
 }
-.menu nav a[aria-current="page"] { background: var(--verde-claro); color: var(--verde-escuro); font-weight: 600; }
+.menu nav a { color: var(--verde-escuro); }
+.menu nav a[aria-current="page"] { background: var(--verde); color: #fff; font-weight: 600; }
+.menu nav a:not([aria-current="page"]):hover { background: rgba(255, 255, 255, 0.6); }
 .menu nav a .contador {
-  margin-left: auto; font-size: 12px; font-weight: 600; color: var(--ambar-texto);
-  background: var(--ambar-claro); border-radius: 999px; padding: 2px 8px;
+  margin-left: auto; font-size: 12px; font-weight: 600; color: var(--laranja-texto);
+  background: var(--laranja-claro); border-radius: 8px; padding: 2px 8px;
 }
 .quem { margin-top: auto; display: flex; align-items: center; gap: 10px; padding: 8px; }
 .quem small { color: var(--texto-2); display: block; }
@@ -97,16 +103,33 @@ button, input, select { font: inherit; }
 .lado-a-lado > .lateral { flex: 1 1 300px; }
 
 .botao {
-  height: 42px; padding: 0 18px; border-radius: 999px; border: 0; cursor: pointer;
+  height: 42px; padding: 0 18px; border-radius: 10px; border: 0; cursor: pointer;
   background: var(--verde); color: #fff; font-weight: 600;
 }
 .botao:disabled { opacity: 0.5; cursor: not-allowed; }
+/* Laranja só na ação principal de cada página. */
+.botao.principal { background: var(--laranja); }
 .botao.secundario { background: var(--superficie); color: var(--texto); border: 1px solid var(--contorno-forte); }
 .botao.perigo { background: var(--superficie); color: var(--erro); border: 1px solid var(--contorno-forte); }
 .botao.pequeno { height: 34px; padding: 0 14px; font-size: 13px; }
 .botao.largo { width: 100%; height: 50px; }
 
 label.campo { display: flex; flex-direction: column; gap: 6px; font-weight: 500; font-size: 14px; }
+label.campo .nota { font-weight: 400; font-size: 13px; }
+.codigo { letter-spacing: 0.06em; margin-left: 4px; }
+/* Pessoas sem acesso: ficam na lista, mas esbatidas */
+tr.desativado td:not(:last-child), .cartao.desativado > :not(:first-child) { opacity: 0.55; }
+
+/* Escolha de como a pessoa entra (Google ou email), em dois botões lado a lado */
+fieldset.entrada { border: 0; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+fieldset.entrada legend { font-weight: 500; font-size: 14px; padding: 0; margin-bottom: 6px; }
+fieldset.entrada label {
+  display: flex; align-items: center; justify-content: center; height: 40px; padding: 0 8px;
+  border: 1px solid var(--contorno-forte); border-radius: 10px; font-size: 14px; cursor: pointer; text-align: center;
+}
+fieldset.entrada input { position: absolute; opacity: 0; pointer-events: none; }
+fieldset.entrada label:has(input:checked) { background: var(--verde); border-color: var(--verde); color: #fff; font-weight: 600; }
+fieldset.entrada label:has(input:focus-visible) { outline: 3px solid var(--verde); outline-offset: 2px; }
 .campo input, .campo select {
   width: 100%;
   min-width: 0;
@@ -118,11 +141,11 @@ label.campo { display: flex; flex-direction: column; gap: 6px; font-weight: 500;
 .ou { display: flex; align-items: center; gap: 12px; color: var(--texto-2); font-size: 13px; }
 .ou::before, .ou::after { content: ""; flex: 1; height: 1px; background: var(--contorno); }
 
-.chip { display: inline-block; font-size: 12px; font-weight: 600; border-radius: 999px; padding: 4px 10px; white-space: nowrap; }
+.chip { display: inline-block; font-size: 12px; font-weight: 600; border-radius: 8px; padding: 4px 10px; white-space: nowrap; }
 .chip.neutro { background: var(--variante); color: var(--texto-corpo); }
 .chip.principal { background: var(--verde-claro); color: var(--verde-escuro); }
 .chip.forte { background: var(--verde); color: #fff; }
-.chip.aviso { background: var(--ambar-claro); color: var(--ambar-texto); }
+.chip.aviso { background: var(--laranja-claro); color: var(--laranja-texto); }
 
 .avatar {
   width: 36px; height: 36px; border-radius: 50%; background: var(--verde-claro); color: var(--verde-escuro);
@@ -140,10 +163,10 @@ td a:hover { text-decoration: underline; }
 /* Barras de média por competência */
 .barras { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px 36px; }
 .barra-linha .topo { display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 6px; }
-.barra-linha .topo .abaixo { color: var(--ambar-texto); font-weight: 700; }
+.barra-linha .topo .abaixo { color: var(--laranja-texto); font-weight: 700; }
 .barra { position: relative; height: 8px; border-radius: 4px; background: var(--contorno); }
 .barra .valor { position: absolute; inset: 0 auto 0 0; border-radius: 4px; background: var(--verde); }
-.barra .valor.abaixo { background: var(--ambar); }
+.barra .valor.abaixo { background: var(--laranja); }
 .barra .minimo { position: absolute; left: 80%; top: -3px; width: 2px; height: 14px; background: var(--texto); border-radius: 1px; }
 
 /* Calendário semanal */
@@ -160,19 +183,17 @@ td a:hover { text-decoration: underline; }
 .bloco strong { font-size: 12px; }
 button.bloco { cursor: pointer; color: var(--texto-2); }
 button.bloco:hover { border-color: var(--verde); color: var(--verde); }
-.bloco.marcada { background: var(--verde-claro); color: var(--verde-escuro); border-color: #9fd3c7; }
-.bloco.pedida { background: var(--ambar-claro); color: var(--ambar-texto); border: 1px dashed #d08a3c; }
+.bloco.marcada { background: var(--verde-claro); color: var(--verde-escuro); border-color: #b9cfc0; }
+.bloco.pedida { background: var(--laranja-claro); color: var(--laranja-texto); border: 1px dashed var(--laranja-borda); }
 .bloco.realizada { background: var(--variante); color: var(--texto-corpo); }
 .bloco.fechado, .bloco.passado { background: var(--variante); border-color: var(--variante); color: #6b7280; }
 .legenda { display: flex; flex-wrap: wrap; gap: 16px; font-size: 12px; color: var(--texto-corpo); margin-bottom: 12px; }
 .legenda i { display: inline-block; width: 12px; height: 12px; border-radius: 4px; vertical-align: -2px; margin-right: 6px; }
 
-.pedido { border: 1px solid var(--contorno); border-radius: 14px; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+.pedido { border: 1px solid var(--contorno); border-radius: 10px; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
 .pedido .botoes { display: flex; gap: 8px; }
 .pedido .botoes .botao { flex: 1; }
 
-.alerta { display: flex; gap: 10px; padding: 10px 12px; border-radius: 14px; background: var(--ambar-claro); color: #5c2e05; }
-.alerta small { display: block; color: #6b3a0b; }
 
 /* Janela para criar marcações e convites */
 dialog { border: 0; border-radius: var(--raio); padding: 24px; width: min(440px, 92vw); }
@@ -181,7 +202,7 @@ dialog form { display: flex; flex-direction: column; gap: 14px; }
 dialog .botoes { display: flex; justify-content: flex-end; gap: 8px; }
 
 /* Mensagem curta no canto */
-.aviso {
+#aviso {
   position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%);
   background: var(--texto); color: #fff; padding: 12px 18px; border-radius: 12px; max-width: 90vw;
 }
@@ -193,3 +214,23 @@ dialog .botoes { display: flex; justify-content: flex-end; gap: 8px; }
   .quem { margin-top: 0; }
   .conteudo { padding: 18px; }
 }
+
+/* Resumo: lista do que há para fazer e números da semana numa só linha */
+.tarefas { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.tarefas a {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 12px 14px; border-radius: 10px; background: var(--laranja-claro); color: var(--laranja-texto); text-decoration: none;
+}
+.tarefas a:hover { outline: 2px solid var(--laranja); }
+.tarefas small { display: block; color: #6b3a0b; }
+.numeros-semana { display: flex; flex-wrap: wrap; gap: 8px 28px; margin: 0; }
+.numeros-semana div { display: flex; align-items: baseline; gap: 8px; }
+.numeros-semana dt { color: var(--texto-2); font-size: 13px; order: 2; }
+.numeros-semana dd { margin: 0; font-size: 22px; font-weight: 700; }
+
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none !important; animation: none !important; }
+}
+
+/* Linhas de texto com comprimento legível */
+p, .nota, .sub, .tarefas small { max-width: 70ch; }

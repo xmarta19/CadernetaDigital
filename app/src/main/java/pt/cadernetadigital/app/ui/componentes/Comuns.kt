@@ -1,7 +1,13 @@
 package pt.cadernetadigital.app.ui.componentes
 
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,6 +25,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -30,9 +39,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import pt.cadernetadigital.app.R
 import pt.cadernetadigital.app.ui.iniciais
-import pt.cadernetadigital.app.ui.theme.Ambar
-import pt.cadernetadigital.app.ui.theme.AmbarClaro
-import pt.cadernetadigital.app.ui.theme.AmbarTexto
+import pt.cadernetadigital.app.ui.theme.Laranja
+import pt.cadernetadigital.app.ui.theme.LaranjaClaro
+import pt.cadernetadigital.app.ui.theme.LaranjaTexto
 import pt.cadernetadigital.app.ui.theme.Contorno
 
 /** Cartão branco com contorno fino, como na preview. */
@@ -58,7 +67,9 @@ fun Avatar(nome: String, tamanho: Dp = 44.dp) {
         modifier = Modifier
             .size(tamanho)
             .clip(CircleShape)
-            .background(MaterialTheme.colorScheme.primaryContainer),
+            .background(MaterialTheme.colorScheme.primaryContainer)
+            // Contorno verde: o avatar aparece em cima do cabeçalho, que tem a mesma cor de fundo.
+            .border(1.5.dp, MaterialTheme.colorScheme.primary, CircleShape),
         contentAlignment = Alignment.Center,
     ) {
         Text(
@@ -77,14 +88,14 @@ fun Chip(texto: String, tipo: TipoChip = TipoChip.NEUTRO) {
     val (fundo, cor) = when (tipo) {
         TipoChip.NEUTRO -> MaterialTheme.colorScheme.surfaceVariant to MaterialTheme.colorScheme.secondary
         TipoChip.PRINCIPAL -> MaterialTheme.colorScheme.primaryContainer to MaterialTheme.colorScheme.onPrimaryContainer
-        TipoChip.AVISO -> AmbarClaro to AmbarTexto
+        TipoChip.AVISO -> LaranjaClaro to LaranjaTexto
     }
     Text(
         texto,
         style = MaterialTheme.typography.labelMedium,
         color = cor,
         modifier = Modifier
-            .clip(RoundedCornerShape(50))
+            .clip(RoundedCornerShape(8.dp))
             .background(fundo)
             .padding(horizontal = 10.dp, vertical = 4.dp),
     )
@@ -105,7 +116,7 @@ fun BarraProgresso(fracao: Float, modifier: Modifier = Modifier, aviso: Boolean 
                 .fillMaxWidth(fracao.coerceIn(0f, 1f))
                 .height(altura)
                 .clip(RoundedCornerShape(50))
-                .background(if (aviso) Ambar else MaterialTheme.colorScheme.primary),
+                .background(if (aviso) Laranja else MaterialTheme.colorScheme.primary),
         )
     }
 }
@@ -115,7 +126,10 @@ fun BarraProgresso(fracao: Float, modifier: Modifier = Modifier, aviso: Boolean 
 fun BarraTopo(titulo: String, subtitulo: String? = null, aoVoltar: (() -> Unit)? = null) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.fillMaxWidth().padding(start = 4.dp, end = 16.dp, top = 12.dp, bottom = 4.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(MaterialTheme.colorScheme.primaryContainer)
+            .padding(start = 4.dp, end = 16.dp, top = 12.dp, bottom = 12.dp),
     ) {
         if (aoVoltar != null) {
             IconButton(onClick = aoVoltar) {
@@ -123,9 +137,9 @@ fun BarraTopo(titulo: String, subtitulo: String? = null, aoVoltar: (() -> Unit)?
             }
         }
         Column(Modifier.padding(start = if (aoVoltar == null) 16.dp else 0.dp)) {
-            Text(titulo, style = MaterialTheme.typography.headlineSmall)
+            Text(titulo, style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
             if (subtitulo != null) {
-                Text(subtitulo, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(subtitulo, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f))
             }
         }
     }
@@ -147,5 +161,32 @@ fun CaixaErro(texto: String, modifier: Modifier = Modifier) {
             style = MaterialTheme.typography.bodyMedium,
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
         )
+    }
+}
+
+/** Cartões cinzentos a pulsar enquanto os dados carregam (em vez de uma roda a girar no meio do ecrã). */
+@Composable
+fun EsqueletoCartoes(quantos: Int = 3, altura: Dp = 96.dp) {
+    val transicao = rememberInfiniteTransition(label = "esqueleto")
+    val alfa by transicao.animateFloat(
+        initialValue = 0.45f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(800), RepeatMode.Reverse),
+        label = "alfa",
+    )
+    Column(
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = Modifier.semantics { contentDescription = "A carregar" },
+    ) {
+        repeat(quantos) {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(altura)
+                    .graphicsLayer { alpha = alfa }
+                    .clip(MaterialTheme.shapes.large)
+                    .background(MaterialTheme.colorScheme.surfaceVariant),
+            )
+        }
     }
 }

@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -28,10 +27,11 @@ import pt.cadernetadigital.app.ui.componentes.BarraProgresso
 import pt.cadernetadigital.app.ui.componentes.BarraTopo
 import pt.cadernetadigital.app.ui.componentes.Cartao
 import pt.cadernetadigital.app.ui.componentes.Chip
+import pt.cadernetadigital.app.ui.componentes.EsqueletoCartoes
 import pt.cadernetadigital.app.ui.componentes.TipoChip
 import pt.cadernetadigital.app.ui.dataCurta
-import pt.cadernetadigital.app.ui.theme.AmbarClaro
-import pt.cadernetadigital.app.ui.theme.AmbarTexto
+import pt.cadernetadigital.app.ui.theme.LaranjaClaro
+import pt.cadernetadigital.app.ui.theme.LaranjaTexto
 
 @Composable
 fun AlunosScreen(estado: InstrutorEstado, aoAbrirAluno: (String) -> Unit) {
@@ -39,9 +39,7 @@ fun AlunosScreen(estado: InstrutorEstado, aoAbrirAluno: (String) -> Unit) {
         BarraTopo("Alunos")
         AvisosSincronizacao(estado)
         when {
-            estado.aCarregar -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator()
-            }
+            estado.aCarregar -> Box(Modifier.padding(16.dp)) { EsqueletoCartoes(3) }
             estado.alunos.isEmpty() -> Text(
                 "Ainda não tens alunos. A escola associa os alunos ao teu perfil.",
                 style = MaterialTheme.typography.bodyLarge,
@@ -70,16 +68,16 @@ fun AvisosSincronizacao(estado: InstrutorEstado) {
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(MaterialTheme.shapes.small)
-                    .background(AmbarClaro)
+                    .background(LaranjaClaro)
                     .padding(horizontal = 14.dp, vertical = 10.dp),
             ) {
                 Text(
                     if (estado.pendentes == 1) "1 aula por sincronizar" else "${estado.pendentes} aulas por sincronizar",
                     style = MaterialTheme.typography.titleSmall,
-                    color = AmbarTexto,
+                    color = LaranjaTexto,
                     modifier = Modifier.weight(1f),
                 )
-                Text("Envia quando houver rede", style = MaterialTheme.typography.bodySmall, color = AmbarTexto)
+                Text("Envia quando houver rede", style = MaterialTheme.typography.bodySmall, color = LaranjaTexto)
             }
         }
         estado.aviso?.let {
@@ -105,7 +103,11 @@ private fun CartaoAluno(item: AlunoComAulas, aoAbrir: () -> Unit) {
                 )
             }
             if (p.pronto) Chip("Pronto para exame", TipoChip.PRINCIPAL)
-            else Chip("${p.competenciasProntas}/12 competências")
+            else Text(
+                "${p.competenciasProntas} de 12 prontas",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             BarraProgresso(p.aulasFeitas.toFloat() / p.minAulas, Modifier.weight(1f))

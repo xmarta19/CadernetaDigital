@@ -68,9 +68,6 @@ abstract class AulaDao {
     @Query("SELECT COUNT(*) FROM aulas WHERE estado = 'PENDENTE'")
     abstract fun contarPendentes(): Flow<Int>
 
-    @Query("SELECT COUNT(*) FROM aulas WHERE estado = 'PENDENTE'")
-    abstract suspend fun numeroPendentes(): Int
-
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     abstract suspend fun guardar(aula: AulaEntity)
 

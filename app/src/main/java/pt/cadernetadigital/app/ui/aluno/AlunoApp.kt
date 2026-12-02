@@ -1,7 +1,13 @@
 package pt.cadernetadigital.app.ui.aluno
 
+import android.content.Context
 import android.widget.Toast
-import androidx.annotation.DrawableRes
+import pt.cadernetadigital.app.CadernetaApp
+import pt.cadernetadigital.app.ui.ficha.BotaoFicha
+import pt.cadernetadigital.app.ui.ficha.FichaPdf
+import pt.cadernetadigital.app.ui.ficha.conteudoFichaAluno
+import java.io.File
+import pt.cadernetadigital.app.ui.theme.FormaBotao
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.layout.Arrangement
@@ -14,11 +20,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -26,27 +28,27 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
-import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import pt.cadernetadigital.app.R
 import pt.cadernetadigital.app.ui.componentes.Avatar
 import pt.cadernetadigital.app.ui.componentes.BarraTopo
 import pt.cadernetadigital.app.ui.componentes.Cartao
-import pt.cadernetadigital.app.ui.theme.Contorno
+import pt.cadernetadigital.app.ui.componentes.EcraComSeparadores
+import pt.cadernetadigital.app.ui.componentes.Separador
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 
 private object RotasAluno {
-    const val INICIO = "inicio"
-    const val AGENDA = "agenda"
-    const val PROGRESSO = "progresso"
+    /** Os três separadores (Início, Agenda, Progresso), lado a lado. */
+    const val PRINCIPAL = "principal"
     const val PERFIL = "perfil"
     const val PEDIR = "pedir"
     const val COMPETENCIA = "competencia/{id}"
@@ -54,12 +56,10 @@ private object RotasAluno {
     fun competencia(id: Int) = "competencia/$id"
 }
 
-private data class Separador(val rota: String, val nome: String, @DrawableRes val icone: Int)
-
 private val SEPARADORES = listOf(
-    Separador(RotasAluno.INICIO, "Início", R.drawable.ic_inicio),
-    Separador(RotasAluno.AGENDA, "Agenda", R.drawable.ic_agenda),
-    Separador(RotasAluno.PROGRESSO, "Progresso", R.drawable.ic_progresso),
+    Separador("Início", R.drawable.ic_inicio),
+    Separador("Agenda", R.drawable.ic_agenda),
+    Separador("Progresso", R.drawable.ic_progresso),
 )
 
 /** Parte da app do aluno: barra de separadores em baixo e os seus ecrãs. */
@@ -68,10 +68,11 @@ fun AlunoApp(aoSair: () -> Unit) {
     val nav = rememberNavController()
     val vm: AlunoViewModel = viewModel(factory = AlunoViewModel.Factory)
     val estado by vm.estado.collectAsStateWithLifecycle()
-    val atual by nav.currentBackStackEntryAsState()
-    val rotaAtual = atual?.destination?.route
-    val mostrarBarra = SEPARADORES.any { it.rota == rotaAtual }
+    // Fica aqui (fora do NavHost) para o separador aberto se manter ao ir a outro ecrã e voltar.
+    val paginas = rememberPagerState { SEPARADORES.size }
+    val escopo = rememberCoroutineScope()
     val contexto = LocalContext.current
+    val container = (contexto.applicationContext as CadernetaApp).container
 
     // Mensagens curtas depois de pedir ou cancelar uma aula.
     LaunchedEffect(estado.mensagem) {
@@ -81,49 +82,24 @@ fun AlunoApp(aoSair: () -> Unit) {
         }
     }
 
-    Scaffold(
-        contentWindowInsets = WindowInsets(0),
-        bottomBar = {
-            if (mostrarBarra) {
-                Column {
-                    HorizontalDivider(color = Contorno)
-                    NavigationBar(containerColor = MaterialTheme.colorScheme.surface, windowInsets = WindowInsets(0)) {
-                        SEPARADORES.forEach { s ->
-                            NavigationBarItem(
-                                selected = rotaAtual == s.rota,
-                                onClick = {
-                                    nav.navigate(s.rota) {
-                                        popUpTo(nav.graph.findStartDestination().id) { saveState = true }
-                                        launchSingleTop = true
-                                        restoreState = true
-                                    }
-                                },
-                                icon = { Icon(painterResource(s.icone), contentDescription = null) },
-                                label = { Text(s.nome) },
-                            )
-                        }
+    Scaffold(contentWindowInsets = WindowInsets(0)) { padding ->
+        NavHost(nav, startDestination = RotasAluno.PRINCIPAL, modifier = Modifier.padding(padding)) {
+            composable(RotasAluno.PRINCIPAL) {
+                EcraComSeparadores(SEPARADORES, paginas) { indice ->
+                    when (indice) {
+                        0 -> AlunoInicioScreen(
+                            estado,
+                            aoAbrirProgresso = { escopo.launch { paginas.animateScrollToPage(2) } },
+                            aoAbrirPerfil = { nav.navigate(RotasAluno.PERFIL) },
+                            aoAbrirAgenda = { escopo.launch { paginas.animateScrollToPage(1) } },
+                        )
+                        1 -> AlunoAgendaScreen(estado, aoPedir = { nav.navigate(RotasAluno.PEDIR) }, aoCancelarPedido = vm::cancelarPedido)
+                        else -> AlunoProgressoScreen(estado, aoAbrirCompetencia = { nav.navigate(RotasAluno.competencia(it)) })
                     }
                 }
             }
-        },
-    ) { padding ->
-        NavHost(nav, startDestination = RotasAluno.INICIO, modifier = Modifier.padding(padding)) {
-            composable(RotasAluno.INICIO) {
-                AlunoInicioScreen(
-                    estado,
-                    aoAbrirProgresso = { nav.navigate(RotasAluno.PROGRESSO) { launchSingleTop = true } },
-                    aoAbrirPerfil = { nav.navigate(RotasAluno.PERFIL) },
-                    aoAbrirAgenda = { nav.navigate(RotasAluno.AGENDA) { launchSingleTop = true } },
-                )
-            }
-            composable(RotasAluno.AGENDA) {
-                AlunoAgendaScreen(estado, aoPedir = { nav.navigate(RotasAluno.PEDIR) }, aoCancelarPedido = vm::cancelarPedido)
-            }
             composable(RotasAluno.PEDIR) {
                 PedirAulaScreen(estado, aoPedir = vm::pedir, aoVoltar = { nav.popBackStack() })
-            }
-            composable(RotasAluno.PROGRESSO) {
-                AlunoProgressoScreen(estado, aoAbrirCompetencia = { nav.navigate(RotasAluno.competencia(it)) })
             }
             composable(
                 RotasAluno.COMPETENCIA,
@@ -136,14 +112,26 @@ fun AlunoApp(aoSair: () -> Unit) {
                 )
             }
             composable(RotasAluno.PERFIL) {
-                PerfilScreen(estado.aluno?.nome.orEmpty(), aoVoltar = { nav.popBackStack() }, aoSair = aoSair)
+                PerfilScreen(
+                    estado.aluno?.nome.orEmpty(),
+                    aoVoltar = { nav.popBackStack() },
+                    aoSair = aoSair,
+                    gerarFicha = { ctx ->
+                        val aluno = checkNotNull(estado.aluno) { "Sem aluno" }
+                        val blocos = conteudoFichaAluno(
+                            aluno, container.authRepository.contaAtual?.email,
+                            estado.aulas, estado.prontidao, estado.marcacoes, System.currentTimeMillis(),
+                        )
+                        FichaPdf.gerar(ctx, blocos, "ficha-aluno.pdf")
+                    },
+                )
             }
         }
     }
 }
 
 @Composable
-private fun PerfilScreen(nome: String, aoVoltar: () -> Unit, aoSair: () -> Unit) {
+private fun PerfilScreen(nome: String, aoVoltar: () -> Unit, aoSair: () -> Unit, gerarFicha: (Context) -> File) {
     Column(Modifier.fillMaxSize()) {
         BarraTopo("Perfil", aoVoltar = aoVoltar)
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -157,7 +145,8 @@ private fun PerfilScreen(nome: String, aoVoltar: () -> Unit, aoSair: () -> Unit)
                     }
                 }
             }
-            OutlinedButton(onClick = aoSair, modifier = Modifier.fillMaxWidth().height(50.dp)) {
+            BotaoFicha(gerarFicha)
+            OutlinedButton(shape = FormaBotao, onClick = aoSair, modifier = Modifier.fillMaxWidth().height(50.dp)) {
                 Text("Terminar sessão")
             }
         }

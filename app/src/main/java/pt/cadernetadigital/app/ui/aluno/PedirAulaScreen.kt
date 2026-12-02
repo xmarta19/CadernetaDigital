@@ -1,6 +1,8 @@
 package pt.cadernetadigital.app.ui.aluno
 
 import androidx.compose.foundation.layout.Arrangement
+import pt.cadernetadigital.app.ui.theme.FormaBotao
+import pt.cadernetadigital.app.ui.theme.coresAcaoPrincipal
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -17,6 +19,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -37,8 +40,10 @@ fun PedirAulaScreen(estado: AlunoEstado, aoPedir: (inicio: Long, depois: (Boolea
     val dias = HorarioEscola.proximosDiasAbertos(LocalDate.now(HorarioEscola.ZONA), 6)
     var diaEscolhido by rememberSaveable { mutableStateOf(dias.first().toEpochDay()) }
     var inicio by rememberSaveable { mutableStateOf<Long?>(null) }
-    var aEnviar by rememberSaveable { mutableStateOf(false) }
-    val dia = LocalDate.ofEpochDay(diaEscolhido)
+    // remember e não rememberSaveable: ao rodar o ecrã, o pedido em curso já não consegue desligar este estado.
+    var aEnviar by remember { mutableStateOf(false) }
+    // Se o dia guardado já passou (ecrã aberto de um dia para o outro), volta ao primeiro.
+    val dia = LocalDate.ofEpochDay(diaEscolhido).takeIf { it in dias } ?: dias.first()
 
     val blocos = HorarioEscola.horasDoDia(dia).map { h ->
         val i = HorarioEscola.inicioDoBloco(dia, h)
@@ -66,12 +71,9 @@ fun PedirAulaScreen(estado: AlunoEstado, aoPedir: (inicio: Long, depois: (Boolea
                     if (escolhido != null) "Pedido: ${dataEHora(escolhido)}" else "Escolhe um horário livre",
                     style = MaterialTheme.typography.titleSmall,
                 )
-                Text(
-                    "O instrutor ou a secretaria confirmam o pedido.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
                 Button(
+                    shape = FormaBotao,
+                    colors = coresAcaoPrincipal(),
                     onClick = {
                         if (escolhido != null) {
                             aEnviar = true

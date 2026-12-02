@@ -1,6 +1,7 @@
 package pt.cadernetadigital.app.ui.navigation
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
@@ -39,12 +40,20 @@ fun AppNavHost(modifier: Modifier = Modifier) {
 
     val escopo = rememberCoroutineScope()
 
+    // Com sessão já iniciada, atualiza o perfil guardado em segundo plano.
+
     // Termina a sessão e apaga os dados deste utilizador no telemóvel (privacidade).
     val sair: () -> Unit = {
         escopo.launch {
             container.terminarSessaoEApagarDados()
             navController.irPara(Rotas.LOGIN)
         }
+    }
+
+    // Com sessão já iniciada, atualiza o perfil guardado em segundo plano.
+    // Se a escola desativou a conta, termina a sessão e o login mostra o aviso.
+    LaunchedEffect(Unit) {
+        if (inicio != Rotas.LOGIN && !container.atualizarPerfil()) sair()
     }
 
     NavHost(navController = navController, startDestination = inicio, modifier = modifier) {

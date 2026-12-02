@@ -1,6 +1,8 @@
 package pt.cadernetadigital.app.ui.instrutor
 
 import androidx.compose.foundation.layout.Arrangement
+import pt.cadernetadigital.app.ui.theme.FormaBotao
+import pt.cadernetadigital.app.ui.theme.coresAcaoPrincipal
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -149,12 +151,12 @@ fun FichaAlunoScreen(item: AlunoComAulas?, aoVoltar: () -> Unit, aoRegistar: () 
             Column {
                 HorizontalDivider(color = Contorno)
                 Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = aoMarcar, modifier = Modifier.weight(1f).height(54.dp)) {
+                    OutlinedButton(shape = FormaBotao, onClick = aoMarcar, modifier = Modifier.weight(1f).height(54.dp)) {
                         Icon(painterResource(R.drawable.ic_agenda), contentDescription = null)
                         Spacer(Modifier.width(8.dp))
                         Text("Marcar aula", style = MaterialTheme.typography.titleSmall)
                     }
-                    Button(onClick = aoRegistar, modifier = Modifier.weight(1f).height(54.dp)) {
+                    Button(shape = FormaBotao, colors = coresAcaoPrincipal(), onClick = aoRegistar, modifier = Modifier.weight(1f).height(54.dp)) {
                         Icon(painterResource(R.drawable.ic_mais), contentDescription = null)
                         Spacer(Modifier.width(8.dp))
                         Text("Registar aula", style = MaterialTheme.typography.titleSmall)

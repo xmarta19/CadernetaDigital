@@ -1,7 +1,7 @@
 // Painel web da escola (secretaria e admin): login, dados em tempo real e navegação por "#".
 import {
   auth, db, onAuthStateChanged, signInWithEmailAndPassword, signInWithPopup, GoogleAuthProvider, signOut,
-  doc, getDoc, setDoc, collection, onSnapshot,
+  doc, getDoc, collection, onSnapshot, writeBatch,
 } from "./firebase.js";
 import { esc, iniciais } from "./util.js";
 import { paginaResumo } from "./paginas/resumo.js";
@@ -24,6 +24,7 @@ export const dados = {
   resumos: [],
   estatisticas: [],
   convites: [],
+  ativacoes: [], // códigos de ativação de quem entra com email e password
 };
 
 let pararDeOuvir = [];
@@ -32,6 +33,8 @@ export const eAdmin = () => dados.eu?.role === "admin";
 export const nomeDe = (uid) => dados.users.find((u) => u.id === uid)?.nome ?? "Sem nome";
 export const alunos = () => dados.users.filter((u) => u.role === "aluno").sort((a, b) => a.nome.localeCompare(b.nome));
 export const instrutores = () => dados.users.filter((u) => u.role === "instrutor").sort((a, b) => a.nome.localeCompare(b.nome));
+/** Perfil com acesso (a escola pode desativar alguém sem apagar os dados). */
+export const estaAtivo = (u) => u?.ativo !== false;
 export const pedidosPorResponder = () =>
   dados.marcacoes.filter((m) => m.estado === "PEDIDA" && m.inicio > Date.now()).sort((a, b) => a.inicio - b.inicio);
 
@@ -47,9 +50,9 @@ export function avisar(texto) {
 /** Mensagem de erro do Firebase em português. */
 export function mensagemDeErro(e) {
   const codigo = e?.code ?? "";
-  if (codigo.includes("permission-denied")) return "Sem permissão para esta ação (regras do Firestore).";
+  if (codigo.includes("permission-denied")) return "Sem permissão para esta ação. Confirma se entraste com a conta certa.";
   if (codigo.includes("unavailable") || codigo.includes("network")) return "Sem ligação. Tenta outra vez.";
-  if (e?.message === "ocupado") return "Esse horário já está ocupado.";
+  if (e?.message === "ocupado") return "Esse horário já está ocupado. Escolhe outro bloco livre.";
   return "Não foi possível concluir. Tenta outra vez.";
 }
 
@@ -109,12 +112,17 @@ async function lerPerfil(user) {
   if (snap.exists()) return snap.data();
   const email = user.email?.toLowerCase();
   if (!email || !user.emailVerified) return null;
-  const convite = await getDoc(doc(db, "convites", email));
+  const refConvite = doc(db, "convites", email);
+  const convite = await getDoc(refConvite);
   if (!convite.exists()) return null;
   const c = convite.data();
   const perfil = { nome: c.nome, role: c.role, email };
   if (c.instrutorId) perfil.instrutorId = c.instrutorId;
-  await setDoc(ref, perfil);
+  // Perfil criado e convite apagado juntos: o convite não volta a servir (as regras exigem as duas coisas).
+  const lote = writeBatch(db);
+  lote.set(ref, perfil);
+  lote.delete(refConvite);
+  await lote.commit();
   return perfil;
 }
 
@@ -130,6 +138,10 @@ onAuthStateChanged(auth, async (user) => {
     if (!perfil) {
       await signOut(auth);
       return mostrarLogin("Esta conta não tem acesso. Pede um convite à escola.");
+    }
+    if (perfil.ativo === false) {
+      await signOut(auth);
+      return mostrarLogin("A tua conta foi desativada. Fala com a administração da escola.");
     }
     if (perfil.role !== "secretaria" && perfil.role !== "admin") {
       await signOut(auth);
@@ -167,6 +179,7 @@ function ouvirDados() {
   ouvir("resumos");
   ouvir("estatisticas");
   ouvir("convites");
+  ouvir("ativacoes");
 }
 
 // Navegação

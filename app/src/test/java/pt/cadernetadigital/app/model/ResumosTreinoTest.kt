@@ -139,8 +139,10 @@ class ResumosTreinoTest {
     @Test
     fun validarAula_casos() {
         assertEquals("Escolhe a duração da aula.", validarAula(null, mapOf(1 to 4)))
-        assertEquals("Duração inválida.", validarAula(30, mapOf(1 to 4)))
-        assertEquals("Avalia pelo menos uma competência.", validarAula(60, emptyMap()))
+        assertEquals("A duração tem de ser entre 15 min e 4 h, de 15 em 15 minutos.", validarAula(20, mapOf(1 to 4)))
+        assertEquals("A duração tem de ser entre 15 min e 4 h, de 15 em 15 minutos.", validarAula(255, mapOf(1 to 4)))
+        assertNull(validarAula(75, mapOf(1 to 4)))
+        assertEquals("Avalia pelo menos uma competência: toca numa nota de 1 a 5.", validarAula(60, emptyMap()))
         assertEquals("Há uma competência que não existe.", validarAula(60, mapOf(13 to 4)))
         assertEquals("As notas vão de 1 a 5.", validarAula(60, mapOf(1 to 6)))
         assertNull(validarAula(90, mapOf(rotundas to 3, viaRapida to 5)))

@@ -1,7 +1,7 @@
 // Página dos instrutores: ocupação da semana, aulas registadas, médias e alunos. Sem notas individuais.
-import { dados, alunos, instrutores, eAdmin } from "../app.js";
+import { dados, alunos, instrutores, eAdmin, estaAtivo } from "../app.js";
 import { esc, inicioDaSemana, maisDias, formatarMedia, COMPETENCIAS, iniciais, MIN_AULAS } from "../util.js";
-import { mediasDasEstatisticas, estadoDoAluno } from "./comum.js";
+import { mediasDasEstatisticas, estadoDoAluno, botaoAcesso, ligarBotoesAcesso } from "./comum.js";
 
 // Blocos de 1 hora por semana: 5 dias com 10 blocos e o sábado com 4.
 const BLOCOS_SEMANA = 54;
@@ -24,10 +24,11 @@ export function paginaInstrutores(raiz) {
         const ocupacao = Math.round((marcadas / BLOCOS_SEMANA) * 100);
         const seus = alunos().filter((a) => a.instrutorId === i.id);
         const fracas = COMPETENCIAS.filter((c) => medias[c.id] !== null).sort((a, b) => medias[a.id] - medias[b.id]).slice(0, 2);
-        return `<section class="cartao" style="display: flex; flex-direction: column; gap: 16px">
+        return `<section class="cartao ${estaAtivo(i) ? "" : "desativado"}" style="display: flex; flex-direction: column; gap: 16px">
           <div style="display: flex; align-items: center; gap: 12px">
             <span class="avatar" style="width: 48px; height: 48px">${esc(iniciais(i.nome))}</span>
-            <div><h2>${esc(i.nome)}</h2><span class="nota">${seus.length} ${seus.length === 1 ? "aluno" : "alunos"}</span></div>
+            <div style="flex: 1"><h2>${esc(i.nome)}</h2><span class="nota">${seus.length} ${seus.length === 1 ? "aluno" : "alunos"}${estaAtivo(i) ? "" : " - sem acesso"}</span></div>
+            ${botaoAcesso(i)}
           </div>
           <div>
             <div style="display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 6px">
@@ -54,4 +55,5 @@ export function paginaInstrutores(raiz) {
         </section>`;
       }).join("")}
     </div>`;
+  ligarBotoesAcesso(raiz);
 }

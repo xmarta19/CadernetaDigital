@@ -1,13 +1,15 @@
 package pt.cadernetadigital.app.ui.instrutor
 
-import androidx.annotation.DrawableRes
+import pt.cadernetadigital.app.ui.theme.FormaBotao
+import android.content.Context
 import android.widget.Toast
+import pt.cadernetadigital.app.CadernetaApp
+import pt.cadernetadigital.app.ui.ficha.AlunoNaFicha
+import pt.cadernetadigital.app.ui.ficha.BotaoFicha
+import pt.cadernetadigital.app.ui.ficha.FichaPdf
+import pt.cadernetadigital.app.ui.ficha.conteudoFichaInstrutor
+import java.io.File
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Badge
-import androidx.compose.material3.BadgedBox
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import pt.cadernetadigital.app.ui.theme.Ambar
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
@@ -28,10 +30,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
@@ -40,32 +39,31 @@ import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import pt.cadernetadigital.app.ui.theme.AmbarTexto
+import pt.cadernetadigital.app.ui.theme.LaranjaTexto
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
-import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import pt.cadernetadigital.app.R
 import pt.cadernetadigital.app.ui.componentes.Avatar
 import pt.cadernetadigital.app.ui.componentes.BarraTopo
 import pt.cadernetadigital.app.ui.componentes.Cartao
+import pt.cadernetadigital.app.ui.componentes.EcraComSeparadores
+import pt.cadernetadigital.app.ui.componentes.Separador
+import androidx.compose.foundation.pager.rememberPagerState
 import pt.cadernetadigital.app.ui.theme.Contorno
 
 private object RotasInstrutor {
-    const val AGENDA = "agenda"
-    const val ALUNOS = "alunos"
-    const val DEFINICOES = "definicoes"
+    /** Os três separadores (Agenda, Alunos, Definições), lado a lado. */
+    const val PRINCIPAL = "principal"
     const val FICHA = "ficha/{alunoId}"
     const val REGISTAR = "registar/{alunoId}?marcacao={marcacao}&inicio={inicio}"
     const val MARCAR = "marcar?aluno={aluno}&inicio={inicio}"
@@ -77,24 +75,16 @@ private object RotasInstrutor {
         "marcar?aluno=${alunoId.orEmpty()}&inicio=${inicio ?: 0L}"
 }
 
-private data class Separador(val rota: String, val nome: String, @DrawableRes val icone: Int)
-
-private val SEPARADORES = listOf(
-    Separador(RotasInstrutor.AGENDA, "Agenda", R.drawable.ic_agenda),
-    Separador(RotasInstrutor.ALUNOS, "Alunos", R.drawable.ic_alunos),
-    Separador(RotasInstrutor.DEFINICOES, "Definições", R.drawable.ic_definicoes),
-)
-
 /** Parte da app do instrutor: barra de separadores em baixo e os seus ecrãs. */
 @Composable
 fun InstrutorApp(aoSair: () -> Unit) {
     val nav = rememberNavController()
     val instrutorVm: InstrutorViewModel = viewModel(factory = InstrutorViewModel.Factory)
     val estado by instrutorVm.estado.collectAsStateWithLifecycle()
-    val atual by nav.currentBackStackEntryAsState()
-    val rotaAtual = atual?.destination?.route
-    val mostrarBarra = SEPARADORES.any { it.rota == rotaAtual }
+    // Fica aqui (fora do NavHost) para o separador aberto se manter ao ir à ficha ou ao registo e voltar.
+    val paginas = rememberPagerState { 3 }
     val contexto = LocalContext.current
+    val container = (contexto.applicationContext as CadernetaApp).container
     var porCancelar by remember { mutableStateOf<Marcacao?>(null) }
 
     // Mensagens curtas depois das ações na agenda ("Aula marcada", "Sem internet"...).
@@ -120,57 +110,45 @@ fun InstrutorApp(aoSair: () -> Unit) {
         )
     }
 
-    Scaffold(
-        contentWindowInsets = WindowInsets(0),
-        bottomBar = {
-            if (mostrarBarra) {
-                Column {
-                    HorizontalDivider(color = Contorno)
-                    NavigationBar(containerColor = MaterialTheme.colorScheme.surface, windowInsets = WindowInsets(0)) {
-                        SEPARADORES.forEach { s ->
-                            NavigationBarItem(
-                                selected = rotaAtual == s.rota,
-                                onClick = {
-                                    nav.navigate(s.rota) {
-                                        popUpTo(nav.graph.findStartDestination().id) { saveState = true }
-                                        launchSingleTop = true
-                                        restoreState = true
-                                    }
-                                },
-                                icon = {
-                                    val pedidos = estado.pedidosPorResponder.size
-                                    if (s.rota == RotasInstrutor.AGENDA && pedidos > 0) {
-                                        // Número de pedidos por responder, visível em qualquer separador.
-                                        BadgedBox(
-                                            badge = { Badge(containerColor = Ambar) { Text("$pedidos") } },
-                                            modifier = Modifier.semantics {
-                                                contentDescription = "$pedidos pedidos por responder"
-                                            },
-                                        ) {
-                                            Icon(painterResource(s.icone), contentDescription = null)
-                                        }
-                                    } else {
-                                        Icon(painterResource(s.icone), contentDescription = null)
-                                    }
-                                },
-                                label = { Text(s.nome) },
-                            )
-                        }
+    Scaffold(contentWindowInsets = WindowInsets(0)) { padding ->
+        NavHost(nav, startDestination = RotasInstrutor.PRINCIPAL, modifier = Modifier.padding(padding)) {
+            composable(RotasInstrutor.PRINCIPAL) {
+                EcraComSeparadores(
+                    separadores = listOf(
+                        Separador("Agenda", R.drawable.ic_agenda, avisos = estado.pedidosPorResponder.size),
+                        Separador("Alunos", R.drawable.ic_alunos),
+                        Separador("Definições", R.drawable.ic_definicoes),
+                    ),
+                    estadoPaginas = paginas,
+                ) { indice ->
+                    when (indice) {
+                        0 -> AgendaScreen(
+                            estado,
+                            aoMarcar = { inicio -> nav.navigate(RotasInstrutor.marcar(inicio = inicio)) },
+                            aoAbrirFicha = { nav.navigate(RotasInstrutor.ficha(it)) },
+                            aoRegistar = { m -> nav.navigate(RotasInstrutor.registar(m.alunoId, m)) },
+                            aoAceitar = instrutorVm::aceitar,
+                            aoCancelar = { porCancelar = it },
+                        )
+                        1 -> AlunosScreen(estado, aoAbrirAluno = { nav.navigate(RotasInstrutor.ficha(it)) })
+                        else -> DefinicoesScreen(
+                            estado = estado,
+                            aoMudarModo = instrutorVm::mudarModo,
+                            aoSair = aoSair,
+                            gerarFicha = { ctx ->
+                                val instrutor = checkNotNull(estado.instrutor) { "Sem instrutor" }
+                                val blocos = conteudoFichaInstrutor(
+                                    instrutor,
+                                    container.authRepository.contaAtual?.email,
+                                    estado.alunos.map { AlunoNaFicha(it.aluno.nome, it.aulas, it.prontidao) },
+                                    estado.marcacoes,
+                                    System.currentTimeMillis(),
+                                )
+                                FichaPdf.gerar(ctx, blocos, "ficha-instrutor.pdf")
+                            },
+                        )
                     }
                 }
-            }
-        },
-    ) { padding ->
-        NavHost(nav, startDestination = RotasInstrutor.AGENDA, modifier = Modifier.padding(padding)) {
-            composable(RotasInstrutor.AGENDA) {
-                AgendaScreen(
-                    estado,
-                    aoMarcar = { inicio -> nav.navigate(RotasInstrutor.marcar(inicio = inicio)) },
-                    aoAbrirFicha = { nav.navigate(RotasInstrutor.ficha(it)) },
-                    aoRegistar = { m -> nav.navigate(RotasInstrutor.registar(m.alunoId, m)) },
-                    aoAceitar = instrutorVm::aceitar,
-                    aoCancelar = { porCancelar = it },
-                )
             }
             composable(
                 RotasInstrutor.MARCAR,
@@ -186,12 +164,6 @@ fun InstrutorApp(aoSair: () -> Unit) {
                     aoMarcar = instrutorVm::marcar,
                     aoVoltar = { nav.popBackStack() },
                 )
-            }
-            composable(RotasInstrutor.ALUNOS) {
-                AlunosScreen(estado, aoAbrirAluno = { nav.navigate(RotasInstrutor.ficha(it)) })
-            }
-            composable(RotasInstrutor.DEFINICOES) {
-                DefinicoesScreen(estado = estado, aoMudarModo = instrutorVm::mudarModo, aoSair = aoSair)
             }
             composable(
                 RotasInstrutor.FICHA,
@@ -227,7 +199,12 @@ fun InstrutorApp(aoSair: () -> Unit) {
 }
 
 @Composable
-private fun DefinicoesScreen(estado: InstrutorEstado, aoMudarModo: (String) -> Unit, aoSair: () -> Unit) {
+private fun DefinicoesScreen(
+    estado: InstrutorEstado,
+    aoMudarModo: (String) -> Unit,
+    aoSair: () -> Unit,
+    gerarFicha: (Context) -> File,
+) {
     val nome = estado.instrutor?.nome ?: ""
     Column(Modifier.fillMaxSize()) {
         BarraTopo("Definições")
@@ -245,6 +222,7 @@ private fun DefinicoesScreen(estado: InstrutorEstado, aoMudarModo: (String) -> U
                     }
                 }
             }
+            BotaoFicha(gerarFicha)
 
             Cartao(Modifier.fillMaxWidth()) {
                 Text("Gravação das aulas", style = MaterialTheme.typography.titleMedium)
@@ -273,7 +251,7 @@ private fun DefinicoesScreen(estado: InstrutorEstado, aoMudarModo: (String) -> U
                     Text(
                         if (estado.pendentes == 1) "1 aula" else "${estado.pendentes} aulas",
                         style = MaterialTheme.typography.titleSmall,
-                        color = if (estado.pendentes > 0) AmbarTexto else MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = if (estado.pendentes > 0) LaranjaTexto else MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }
@@ -283,10 +261,11 @@ private fun DefinicoesScreen(estado: InstrutorEstado, aoMudarModo: (String) -> U
                 Text(
                     "Há aulas por sincronizar. Liga a internet e espera que sejam enviadas antes de terminar a sessão.",
                     style = MaterialTheme.typography.bodySmall,
-                    color = AmbarTexto,
+                    color = LaranjaTexto,
                 )
             }
             OutlinedButton(
+                shape = FormaBotao,
                 onClick = aoSair,
                 enabled = estado.pendentes == 0,
                 modifier = Modifier.fillMaxWidth().height(50.dp),

@@ -77,6 +77,10 @@ class RegistarAulaViewModel(
             _estado.update { it.copy(erro = erro) }
             return
         }
+        if (inicioAula > System.currentTimeMillis() + MARGEM_RELOGIO_MS) {
+            _estado.update { it.copy(erro = "Esta aula ainda não começou. Regista-a depois da hora marcada.") }
+            return
+        }
         val instrutor = container.utilizadorAtual() ?: return
 
         val aula = Aula(
@@ -117,6 +121,9 @@ class RegistarAulaViewModel(
     companion object {
         private const val TAG = "RegistarAula"
         const val TAG_TEMPO = "TempoRegisto"
+
+        /** Folga para relógios de telemóvel um pouco adiantados (as regras do Firestore usam a mesma). */
+        private const val MARGEM_RELOGIO_MS = 10 * 60 * 1000L
 
         val Factory = viewModelFactory {
             initializer {

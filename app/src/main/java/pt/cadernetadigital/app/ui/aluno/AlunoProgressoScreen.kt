@@ -20,7 +20,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -39,10 +38,11 @@ import pt.cadernetadigital.app.ui.componentes.BarraProgresso
 import pt.cadernetadigital.app.ui.componentes.BarraTopo
 import pt.cadernetadigital.app.ui.componentes.CaixaErro
 import pt.cadernetadigital.app.ui.componentes.Cartao
+import pt.cadernetadigital.app.ui.componentes.EsqueletoCartoes
 import pt.cadernetadigital.app.ui.dataCurta
-import pt.cadernetadigital.app.ui.theme.Ambar
-import pt.cadernetadigital.app.ui.theme.AmbarClaro
-import pt.cadernetadigital.app.ui.theme.AmbarTexto
+import pt.cadernetadigital.app.ui.theme.Laranja
+import pt.cadernetadigital.app.ui.theme.LaranjaClaro
+import pt.cadernetadigital.app.ui.theme.LaranjaTexto
 import pt.cadernetadigital.app.ui.theme.Contorno
 import pt.cadernetadigital.app.ui.theme.Texto
 
@@ -52,7 +52,7 @@ fun AlunoProgressoScreen(estado: AlunoEstado, aoAbrirCompetencia: (Int) -> Unit)
     Column(Modifier.fillMaxSize()) {
         BarraTopo("Progresso")
         when {
-            estado.aCarregar -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            estado.aCarregar -> Box(Modifier.padding(16.dp)) { EsqueletoCartoes(4, altura = 120.dp) }
             estado.erro != null -> CaixaErro(estado.erro, Modifier.padding(16.dp))
             else -> Column(
                 Modifier.verticalScroll(rememberScrollState()).padding(16.dp),
@@ -117,16 +117,15 @@ fun AlunoProgressoScreen(estado: AlunoEstado, aoAbrirCompetencia: (Int) -> Unit)
 @Composable
 private fun CartaoProntidao(estado: AlunoEstado) {
     val p = estado.prontidao
-    val (fundo, cor) = if (p.pronto) MaterialTheme.colorScheme.primaryContainer to MaterialTheme.colorScheme.onPrimaryContainer
-    else AmbarClaro to AmbarTexto
+    val (fundo, cor) = if (p.pronto) MaterialTheme.colorScheme.primary to MaterialTheme.colorScheme.onPrimary
+    else LaranjaClaro to LaranjaTexto
     Surface(color = fundo, shape = MaterialTheme.shapes.large, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("PRONTO PARA EXAME?", style = MaterialTheme.typography.labelMedium, color = cor)
             Text(
                 when {
-                    p.pronto -> "Sim. Cumpres todas as regras da escola."
-                    p.faltas.size == 1 -> "Ainda não. Falta 1 ponto."
-                    else -> "Ainda não. Faltam ${p.faltas.size} pontos."
+                    p.pronto -> "Estás pronto para exame. Fala com a escola para o marcar."
+                    p.faltas.size == 1 -> "Não. Falta 1 ponto."
+                    else -> "Não. Faltam ${p.faltas.size} pontos."
                 },
                 style = MaterialTheme.typography.titleLarge,
                 color = cor,
@@ -176,7 +175,7 @@ private fun LinhaGrafico(c: EstadoCompetencia, aoAbrir: () -> Unit) {
             Text(
                 valor,
                 style = MaterialTheme.typography.titleSmall,
-                color = if (abaixo) AmbarTexto else MaterialTheme.colorScheme.onSurface,
+                color = if (abaixo) LaranjaTexto else MaterialTheme.colorScheme.onSurface,
             )
         }
         BoxWithConstraints(Modifier.fillMaxWidth().height(14.dp), contentAlignment = Alignment.CenterStart) {
@@ -188,7 +187,7 @@ private fun LinhaGrafico(c: EstadoCompetencia, aoAbrir: () -> Unit) {
                         .width(largura * (media / 5.0).toFloat())
                         .height(8.dp)
                         .clip(RoundedCornerShape(50))
-                        .background(if (abaixo) Ambar else MaterialTheme.colorScheme.primary),
+                        .background(if (abaixo) Laranja else MaterialTheme.colorScheme.primary),
                 )
             }
             // Linha do mínimo (4 em 5 = 80% da largura)
