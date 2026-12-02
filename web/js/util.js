@@ -16,13 +16,23 @@ export const COMPETENCIAS = [
   [12, "Condução em via rápida"],
 ].map(([id, nome]) => ({ id, nome }));
 
-export const MIN_AULAS = 30;
-export const MIN_AVALIACOES = 2;
 export const ULTIMAS_AVALIACOES = 3;
-export const MEDIA_MINIMA = 4;
+
+/**
+ * Definições da escola por omissão (iguais às da app). O admin muda-as na página Escola.
+ * horario: dia da semana (1 = segunda ... 7 = domingo) -> [abre, fecha]. Um dia que falta está fechado.
+ */
+export const DEFINICOES_PADRAO = Object.freeze({
+  minAulas: 30,
+  minAvaliacoes: 2,
+  mediaMinima: 4,
+  horario: { 1: [9, 19], 2: [9, 19], 3: [9, 19], 4: [9, 19], 5: [9, 19], 6: [9, 13] },
+  duracoes: [45, 60, 90],
+});
 
 /** Regra "pronto para exame" (igual à da app). aulas: [{ data, avaliacoes: { "6": 4 } }] */
-export function avaliarProntidao(aulas, minAulas = MIN_AULAS) {
+export function avaliarProntidao(aulas, definicoes = DEFINICOES_PADRAO) {
+  const { minAulas, minAvaliacoes, mediaMinima } = definicoes;
   const ordenadas = [...aulas].sort((a, b) => a.data - b.data || (a.criadoEm ?? 0) - (b.criadoEm ?? 0));
   const competencias = COMPETENCIAS.map((c) => {
     const notas = ordenadas
@@ -30,7 +40,7 @@ export function avaliarProntidao(aulas, minAulas = MIN_AULAS) {
       .filter((n) => Number.isInteger(n) && n >= 1 && n <= 5);
     const ultimas = notas.slice(-ULTIMAS_AVALIACOES);
     const media = ultimas.length ? ultimas.reduce((s, n) => s + n, 0) / ultimas.length : null;
-    const cumpre = notas.length >= MIN_AVALIACOES && media !== null && media >= MEDIA_MINIMA;
+    const cumpre = notas.length >= minAvaliacoes && media !== null && media >= mediaMinima;
     return { competencia: c, avaliacoes: notas.length, media, cumpre, notas };
   });
 
@@ -40,7 +50,7 @@ export function avaliarProntidao(aulas, minAulas = MIN_AULAS) {
   if (emFalta > 1) faltas.push(`Faltam ${emFalta} aulas`);
   for (const e of competencias) {
     if (e.avaliacoes === 0) faltas.push(`${e.competencia.nome}: ainda não avaliada`);
-    else if (e.avaliacoes < MIN_AVALIACOES) faltas.push(`${e.competencia.nome}: avaliada ${e.avaliacoes} vez (mínimo ${MIN_AVALIACOES})`);
+    else if (e.avaliacoes < minAvaliacoes) faltas.push(`${e.competencia.nome}: avaliada ${e.avaliacoes} ${e.avaliacoes === 1 ? "vez" : "vezes"} (mínimo ${minAvaliacoes})`);
     else if (!e.cumpre) faltas.push(`${e.competencia.nome}: média ${formatarMedia(e.media)}`);
   }
   return { pronto: faltas.length === 0, aulasFeitas: aulas.length, minAulas, competencias, faltas };
@@ -53,12 +63,26 @@ export function formatarMedia(media) {
   return `${Math.floor(decimas / 10)},${decimas % 10}`;
 }
 
-// Horário da escola (igual ao da app): seg a sex 9h-19h, sábado 9h-13h, blocos de 1 hora.
-export function horasDoDia(data) {
-  const d = data.getDay(); // 0 = domingo
-  if (d === 0) return [];
-  if (d === 6) return [9, 10, 11, 12];
-  return [9, 10, 11, 12, 13, 14, 15, 16, 17, 18];
+/** Horas de início dos blocos de 1 hora de um dia, segundo o horário da escola. */
+export function horasDoDia(data, horario = DEFINICOES_PADRAO.horario) {
+  const dia = data.getDay() === 0 ? 7 : data.getDay(); // 1 = segunda ... 7 = domingo
+  const h = horario[dia];
+  if (!h) return [];
+  return Array.from({ length: h[1] - h[0] }, (_, i) => h[0] + i);
+}
+
+/** Todas as horas em que a escola abre em algum dia (para as linhas do calendário). */
+export function horasDaSemana(horario = DEFINICOES_PADRAO.horario) {
+  const dias = Object.values(horario);
+  if (dias.length === 0) return [];
+  const abre = Math.min(...dias.map((h) => h[0]));
+  const fecha = Math.max(...dias.map((h) => h[1]));
+  return Array.from({ length: fecha - abre }, (_, i) => abre + i);
+}
+
+/** Blocos de 1 hora numa semana (54 no horário por omissão). */
+export function blocosPorSemana(horario = DEFINICOES_PADRAO.horario) {
+  return Object.values(horario).reduce((s, h) => s + (h[1] - h[0]), 0);
 }
 
 /** Início do bloco em epoch millis, na hora de Portugal (o browser da escola está em Portugal). */

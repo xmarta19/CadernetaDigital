@@ -7,6 +7,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.tasks.await
 import pt.cadernetadigital.app.model.Aula
+import pt.cadernetadigital.app.model.DefinicoesEscola
 import pt.cadernetadigital.app.model.EstatisticasInstrutor
 import pt.cadernetadigital.app.model.ResumoAluno
 import pt.cadernetadigital.app.model.novoResumo
@@ -16,7 +17,11 @@ import pt.cadernetadigital.app.model.somarEstatisticas
  * Acesso às aulas no Firestore (`lessons`), aos resumos (`resumos`) e às estatísticas (`estatisticas`).
  * Usado pelas duas abordagens: a A chama-o logo, a B chama-o a partir do Worker.
  */
-class AulasFirestore(private val db: FirebaseFirestore) {
+class AulasFirestore(
+    private val db: FirebaseFirestore,
+    /** Regras da escola atuais, para calcular "pronto para exame" no resumo. */
+    private val definicoes: () -> DefinicoesEscola = { DefinicoesEscola() },
+) {
 
     private val lessons get() = db.collection("lessons")
     private val resumos get() = db.collection("resumos")
@@ -65,7 +70,7 @@ class AulasFirestore(private val db: FirebaseFirestore) {
                 ?.takeIf { it.exists() && it.getString("estado") == "MARCADA" }
 
             val todas = aulasDoAluno.filter { it.id != aula.id } + aula
-            val resumo = novoResumo(resumoAntes, aula, todas)
+            val resumo = novoResumo(resumoAntes, aula, todas, definicoes())
             val est = somarEstatisticas(estatisticasAntes, aula)
 
             t.set(refAula, paraMapa(aula))

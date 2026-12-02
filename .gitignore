@@ -29,3 +29,7 @@ web/js/firebase-config.js
 keystore.properties
 *.pem
 *.p12
+
+# Dados de demonstracao (contas reais e de teste) e ambiente Python local
+scripts/contas-base.json
+.venv/

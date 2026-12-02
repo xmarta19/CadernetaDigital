@@ -3,13 +3,14 @@ import {
   auth, db, onAuthStateChanged, signInWithEmailAndPassword, signInWithPopup, GoogleAuthProvider, signOut,
   doc, getDoc, collection, onSnapshot, writeBatch,
 } from "./firebase.js";
-import { esc, iniciais } from "./util.js";
+import { esc, iniciais, DEFINICOES_PADRAO } from "./util.js";
 import { paginaResumo } from "./paginas/resumo.js";
 import { paginaCalendario } from "./paginas/calendario.js";
 import { paginaAlunos } from "./paginas/alunos.js";
 import { paginaAluno } from "./paginas/aluno.js";
 import { paginaInstrutores } from "./paginas/instrutores.js";
 import { paginaConvites } from "./paginas/convites.js";
+import { paginaEscola } from "./paginas/escola.js";
 
 const raiz = document.getElementById("app");
 
@@ -25,7 +26,11 @@ export const dados = {
   estatisticas: [],
   convites: [],
   ativacoes: [], // códigos de ativação de quem entra com email e password
+  definicoes: null, // documento escola/definicoes (null = ainda não foi guardado)
 };
+
+/** Definições da escola, com os valores por omissão no que faltar. */
+export const definicoes = () => ({ ...DEFINICOES_PADRAO, ...(dados.definicoes ?? {}) });
 
 let pararDeOuvir = [];
 
@@ -180,6 +185,16 @@ function ouvirDados() {
   ouvir("estatisticas");
   ouvir("convites");
   ouvir("ativacoes");
+  pararDeOuvir.push(
+    onSnapshot(
+      doc(db, "escola", "definicoes"),
+      (snap) => {
+        dados.definicoes = snap.exists() ? snap.data() : null;
+        desenhar();
+      },
+      (e) => console.warn("definicoes", e),
+    ),
+  );
 }
 
 // Navegação
@@ -191,11 +206,13 @@ const PAGINAS = {
   aluno: { titulo: "Alunos", pagina: paginaAluno, menu: "alunos" },
   instrutores: { titulo: "Instrutores", pagina: paginaInstrutores },
   convites: { titulo: "Convites", pagina: paginaConvites },
+  escola: { titulo: "Escola", pagina: paginaEscola, soAdmin: true },
 };
 
 function rotaAtual() {
   const [nome, ...resto] = location.hash.replace(/^#\/?/, "").split("/");
-  return { nome: PAGINAS[nome] ? nome : "resumo", parametro: resto.join("/") };
+  const existe = PAGINAS[nome] && (!PAGINAS[nome].soAdmin || eAdmin());
+  return { nome: existe ? nome : "resumo", parametro: resto.join("/") };
 }
 
 let paginaAtiva = null;
@@ -223,6 +240,7 @@ export function desenhar() {
           ${link("alunos", "Alunos")}
           ${link("instrutores", "Instrutores")}
           ${link("convites", "Convites")}
+          ${eAdmin() ? link("escola", "Escola") : ""}
         </nav>
         <div class="quem">
           <span class="avatar">${esc(iniciais(dados.eu.nome))}</span>

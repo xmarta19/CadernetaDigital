@@ -1,5 +1,6 @@
 package pt.cadernetadigital.app.ui.aluno
 
+import pt.cadernetadigital.app.ui.componentes.LocalDefinicoes
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -31,8 +32,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import pt.cadernetadigital.app.model.Aula
 import pt.cadernetadigital.app.model.Competencias
-import pt.cadernetadigital.app.model.MEDIA_MINIMA
-import pt.cadernetadigital.app.model.MIN_AVALIACOES
 import pt.cadernetadigital.app.model.ULTIMAS_AVALIACOES
 import pt.cadernetadigital.app.model.formatarMedia
 import pt.cadernetadigital.app.ui.componentes.BarraTopo
@@ -67,9 +66,10 @@ fun AlunoCompetenciaScreen(estado: AlunoEstado, competenciaId: Int, aoVoltar: ()
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     when {
                         resumo == null || resumo.avaliacoes == 0 -> Chip("Ainda não avaliada", TipoChip.AVISO)
-                        resumo.avaliacoes < MIN_AVALIACOES -> Chip("Avaliada só 1 vez", TipoChip.AVISO)
+                        resumo.avaliacoes < estado.prontidao.minAvaliacoes ->
+                            Chip(if (resumo.avaliacoes == 1) "Avaliada só 1 vez" else "Avaliada só ${resumo.avaliacoes} vezes", TipoChip.AVISO)
                         resumo.cumpre -> Chip("Cumpre o mínimo", TipoChip.PRINCIPAL)
-                        else -> Chip("Abaixo de 4", TipoChip.AVISO)
+                        else -> Chip("Abaixo de ${formatarMedia(estado.prontidao.mediaMinima)}", TipoChip.AVISO)
                     }
                     Text(
                         "Média das $ULTIMAS_AVALIACOES últimas - ${avaliadas.size} " +
@@ -129,6 +129,7 @@ fun AlunoCompetenciaScreen(estado: AlunoEstado, competenciaId: Int, aoVoltar: ()
  */
 @Composable
 private fun GraficoEvolucao(notas: List<Pair<Aula, Int>>) {
+    val mediaMinima = LocalDefinicoes.current.mediaMinima
     val principal = MaterialTheme.colorScheme.primary
     val descricao = "Notas por aula: " + notas.joinToString(", ") { it.second.toString() }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -156,7 +157,7 @@ private fun GraficoEvolucao(notas: List<Pair<Aula, Int>>) {
                     cornerRadius = CornerRadius(6.dp.toPx()),
                 )
             }
-            val yMinimo = size.height * (1 - MEDIA_MINIMA.toFloat() / 5f)
+            val yMinimo = size.height * (1 - mediaMinima.toFloat() / 5f)
             drawLine(
                 color = Texto.copy(alpha = 0.6f),
                 start = Offset(0f, yMinimo),

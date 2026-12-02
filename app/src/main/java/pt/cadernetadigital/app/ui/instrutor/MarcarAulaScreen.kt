@@ -1,5 +1,6 @@
 package pt.cadernetadigital.app.ui.instrutor
 
+import pt.cadernetadigital.app.ui.componentes.LocalDefinicoes
 import androidx.compose.foundation.layout.Arrangement
 import pt.cadernetadigital.app.ui.theme.FormaBotao
 import androidx.compose.foundation.layout.Column
@@ -48,7 +49,8 @@ fun MarcarAulaScreen(
 ) {
     val agora = System.currentTimeMillis()
     val hoje = LocalDate.now(HorarioEscola.ZONA)
-    val dias = HorarioEscola.proximosDiasAbertos(hoje, 6)
+    val horario = LocalDefinicoes.current.horario
+    val dias = HorarioEscola.proximosDiasAbertos(hoje, 6, horario)
     val diaInicial = inicioInicial?.let { Instant.ofEpochMilli(it).atZone(HorarioEscola.ZONA).toLocalDate() } ?: dias.first()
 
     var alunoId by rememberSaveable { mutableStateOf(alunoInicial) }
@@ -58,7 +60,7 @@ fun MarcarAulaScreen(
     var aMarcar by remember { mutableStateOf(false) }
     val dia = LocalDate.ofEpochDay(diaEscolhido).takeIf { it in dias } ?: dias.first()
 
-    val blocos = HorarioEscola.horasDoDia(dia).map { h ->
+    val blocos = HorarioEscola.horasDoDia(dia, horario).map { h ->
         val i = HorarioEscola.inicioDoBloco(dia, h)
         Bloco(i, "%02d:00".format(h), ocupado = i in estado.ocupados || i <= agora)
     }

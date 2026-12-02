@@ -234,3 +234,14 @@ dialog .botoes { display: flex; justify-content: flex-end; gap: 8px; }
 
 /* Linhas de texto com comprimento legível */
 p, .nota, .sub, .tarefas small { max-width: 70ch; }
+
+/* Página Escola (definições) */
+form.definicoes { display: flex; flex-direction: column; gap: 20px; max-width: 760px; }
+form.definicoes .cartao { display: flex; flex-direction: column; gap: 14px; }
+.campos-linha { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 14px; }
+table.horario { width: auto; }
+table.horario td, table.horario th { padding: 8px 16px 8px 0; }
+table.horario input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--verde); }
+table.horario select { height: 38px; padding: 0 10px; border: 1px solid var(--contorno-forte); border-radius: 10px; background: var(--superficie); color: var(--texto); }
+table.horario select:disabled { opacity: 0.45; }
+.botoes-fundo { display: flex; align-items: center; gap: 14px; }

@@ -167,6 +167,47 @@ service cloud.firestore {
           && existsAfter(caminho('users', request.auth.uid)));
     }
 
+    // Definições da escola (documento escola/definicoes): regras que mudam de escola para escola.
+
+    // Um dia do horário: [abre, fecha] em horas, ou o dia não aparece (fechado).
+    function diaValido(h, k) {
+      return !(k in h)
+        || (h[k] is list && h[k].size() == 2 && h[k][0] is int && h[k][1] is int
+            && h[k][0] >= 6 && h[k][1] <= 24 && h[k][0] < h[k][1]);
+    }
+
+    // Uma duração rápida: de 15 em 15 minutos, entre 15 minutos e 4 horas (igual às aulas).
+    function duracaoValida(l, i) {
+      return l.size() <= i || (l[i] is int && l[i] >= 15 && l[i] <= 240 && l[i] % 15 == 0);
+    }
+
+    function definicoesValidas(d) {
+      return d.keys().hasOnly(['minAulas', 'minAvaliacoes', 'mediaMinima', 'horario', 'duracoes',
+                               'alteradoPor', 'alteradoEm'])
+        && d.minAulas is int && d.minAulas >= 1 && d.minAulas <= 200
+        && d.minAvaliacoes is int && d.minAvaliacoes >= 1 && d.minAvaliacoes <= 10
+        && d.mediaMinima is number && d.mediaMinima >= 1 && d.mediaMinima <= 5
+        && d.horario is map && d.horario.size() >= 1
+        && d.horario.keys().hasOnly(['1', '2', '3', '4', '5', '6', '7'])
+        && diaValido(d.horario, '1') && diaValido(d.horario, '2') && diaValido(d.horario, '3')
+        && diaValido(d.horario, '4') && diaValido(d.horario, '5') && diaValido(d.horario, '6')
+        && diaValido(d.horario, '7')
+        && d.duracoes is list && d.duracoes.size() >= 1 && d.duracoes.size() <= 4
+        && duracaoValida(d.duracoes, 0) && duracaoValida(d.duracoes, 1)
+        && duracaoValida(d.duracoes, 2) && duracaoValida(d.duracoes, 3)
+        && d.alteradoPor == request.auth.uid
+        && d.alteradoEm is int;
+    }
+
+    match /escola/{doc} {
+      // Todos os perfis ativos leem (a app precisa do horário e das regras do exame).
+      allow read: if ativo();
+      // Só o admin muda, e só o documento das definições, com valores dentro dos limites.
+      allow create, update: if temPerfil('admin')
+        && doc == 'definicoes'
+        && definicoesValidas(request.resource.data);
+    }
+
     // Aulas
 
     function notaValida(av, k) {

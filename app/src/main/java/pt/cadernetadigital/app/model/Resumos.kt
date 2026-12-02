@@ -38,14 +38,15 @@ data class EstatisticasInstrutor(
  * Novo resumo depois de gravar [aula] (função pura).
  * @param anterior resumo que está no Firestore, ou null se for a primeira aula.
  * @param aulasDoAluno todas as aulas do aluno, incluindo [aula], para a regra "pronto para exame".
+ * @param definicoes regras da escola.
  */
 fun novoResumo(
     anterior: ResumoAluno?,
     aula: Aula,
     aulasDoAluno: List<Aula>,
-    minAulas: Int = MIN_AULAS,
+    definicoes: DefinicoesEscola = DefinicoesEscola(),
 ): ResumoAluno {
-    val prontidao = avaliarProntidao(aulasDoAluno, minAulas)
+    val prontidao = avaliarProntidao(aulasDoAluno, definicoes)
     return ResumoAluno(
         alunoId = aula.alunoId,
         instrutorId = aula.instrutorId,

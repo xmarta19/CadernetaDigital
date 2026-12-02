@@ -1,0 +1,27 @@
+[
+  {
+    "email": "o.teu.email@gmail.com",
+    "nome": "O teu nome",
+    "role": "instrutor",
+    "google": true
+  },
+  {
+    "email": "admin@escola.test",
+    "nome": "Administração",
+    "role": "admin"
+  },
+  {
+    "email": "aluno.um@escola.test",
+    "nome": "Aluno Um",
+    "role": "aluno",
+    "instrutor": "o.teu.email@gmail.com",
+    "fase": "meio"
+  },
+  {
+    "email": "aluno.dois@escola.test",
+    "nome": "Aluno Dois",
+    "role": "aluno",
+    "instrutor": "o.teu.email@gmail.com",
+    "fase": "inicio"
+  }
+]

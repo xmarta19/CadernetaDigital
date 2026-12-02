@@ -1,5 +1,6 @@
 package pt.cadernetadigital.app.ui.aluno
 
+import pt.cadernetadigital.app.ui.componentes.LocalDefinicoes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -32,7 +33,6 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.dp
 import pt.cadernetadigital.app.model.EstadoCompetencia
-import pt.cadernetadigital.app.model.MEDIA_MINIMA
 import pt.cadernetadigital.app.model.formatarMedia
 import pt.cadernetadigital.app.ui.componentes.BarraProgresso
 import pt.cadernetadigital.app.ui.componentes.BarraTopo
@@ -154,9 +154,10 @@ private fun CartaoProntidao(estado: AlunoEstado) {
  */
 @Composable
 private fun LinhaGrafico(c: EstadoCompetencia, aoAbrir: () -> Unit) {
+    val mediaMinima = LocalDefinicoes.current.mediaMinima
     val media = c.media
     val valor = media?.let(::formatarMedia) ?: "-"
-    val abaixo = media != null && media < MEDIA_MINIMA
+    val abaixo = media != null && media < mediaMinima
     val descricao = when {
         media == null -> "${c.competencia.nome}: ainda não avaliada"
         else -> "${c.competencia.nome}: média $valor" + if (abaixo) ", abaixo de 4" else ""
@@ -193,7 +194,7 @@ private fun LinhaGrafico(c: EstadoCompetencia, aoAbrir: () -> Unit) {
             // Linha do mínimo (4 em 5 = 80% da largura)
             Box(
                 Modifier
-                    .offset(x = largura * (MEDIA_MINIMA / 5.0).toFloat() - 1.dp)
+                    .offset(x = largura * (mediaMinima / 5.0).toFloat() - 1.dp)
                     .width(2.dp)
                     .fillMaxHeight()
                     .background(Texto),

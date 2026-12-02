@@ -1,5 +1,6 @@
 package pt.cadernetadigital.app.ui.instrutor
 
+import pt.cadernetadigital.app.ui.componentes.LocalDefinicoes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import pt.cadernetadigital.app.ui.theme.FormaBotao
@@ -62,7 +63,8 @@ fun AgendaScreen(
     aoCancelar: (Marcacao) -> Unit,
 ) {
     val hoje = LocalDate.now(HorarioEscola.ZONA)
-    val dias = HorarioEscola.proximosDiasAbertos(hoje, 6)
+    val horario = LocalDefinicoes.current.horario
+    val dias = HorarioEscola.proximosDiasAbertos(hoje, 6, horario)
     var diaEscolhido by rememberSaveable { mutableStateOf(dias.first().toEpochDay()) }
     // Se o dia guardado já passou (app aberta de um dia para o outro), volta a hoje.
     val dia = LocalDate.ofEpochDay(diaEscolhido).takeIf { it in dias } ?: dias.first()
@@ -130,7 +132,7 @@ fun AgendaScreen(
                     aoCancelar = aoCancelar,
                 )
             }
-            val horas = HorarioEscola.horasDoDia(dia)
+            val horas = HorarioEscola.horasDoDia(dia, horario)
             var algum = false
             horas.forEach { hora ->
                 val inicio = HorarioEscola.inicioDoBloco(dia, hora)

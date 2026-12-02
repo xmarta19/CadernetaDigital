@@ -1,6 +1,6 @@
 // Partes de página usadas em mais do que um sítio.
-import { esc, formatarMedia, MEDIA_MINIMA, COMPETENCIAS } from "../util.js";
-import { eAdmin, estaAtivo, avisar, mensagemDeErro } from "../app.js";
+import { esc, formatarMedia, COMPETENCIAS } from "../util.js";
+import { eAdmin, estaAtivo, avisar, mensagemDeErro, definicoes } from "../app.js";
 import { mudarAcesso } from "../acoes.js";
 
 /** Botão para desativar ou reativar o acesso de uma pessoa (a secretaria só mexe em alunos e instrutores). */
@@ -28,8 +28,9 @@ export function ligarBotoesAcesso(raiz) {
     }));
 }
 
-/** Barras horizontais com a média de cada competência e a linha do mínimo 4. medias: { [id]: número | null } */
+/** Barras horizontais com a média de cada competência e a linha da média mínima. medias: { [id]: número | null } */
 export function barrasCompetencias(medias) {
+  const MEDIA_MINIMA = definicoes().mediaMinima;
   return `<div class="barras">
     ${COMPETENCIAS.map((c) => {
       const m = medias[c.id];
@@ -39,7 +40,7 @@ export function barrasCompetencias(medias) {
         <div class="topo"><span>${esc(c.nome)}</span><span class="${abaixo ? "abaixo" : ""}">${formatarMedia(m)}</span></div>
         <div class="barra">
           <div class="valor ${abaixo ? "abaixo" : ""}" style="width: ${largura}%"></div>
-          <div class="minimo"></div>
+          <div class="minimo" style="left: ${(MEDIA_MINIMA / 5) * 100}%"></div>
         </div>
       </div>`;
     }).join("")}

@@ -13,29 +13,36 @@ data class ItemTreino(
 /**
  * Competências a treinar na próxima aula (função pura, com testes).
  *
- * Ordem: primeiro as que nunca foram avaliadas ou foram avaliadas menos de [MIN_AVALIACOES] vezes,
- * depois as que têm média abaixo de [MEDIA_MINIMA] (a mais baixa primeiro), e por fim,
+ * Ordem: primeiro as que nunca foram avaliadas ou foram avaliadas menos vezes do que a escola pede,
+ * depois as que têm média abaixo da mínima da escola (a mais baixa primeiro), e por fim,
  * se ainda houver lugar, as que estão mais perto do limite.
  */
 fun competenciasATreinar(prontidao: Prontidao, maximo: Int = 3): List<ItemTreino> {
+    val minimo = prontidao.minAvaliacoes
+    val mediaMinima = prontidao.mediaMinima
     val poucasVezes = prontidao.competencias
-        .filter { it.avaliacoes < MIN_AVALIACOES }
+        .filter { it.avaliacoes < minimo }
         .sortedBy { it.avaliacoes }
         .map {
             ItemTreino(
                 competencia = it.competencia,
                 motivo = if (it.avaliacoes == 0) "Ainda não avaliada"
-                else "Só avaliada ${it.avaliacoes} vez (mínimo $MIN_AVALIACOES)",
-                valor = if (it.avaliacoes == 0) "nova" else "${it.avaliacoes} vez",
+                else "Só avaliada ${it.avaliacoes} ${if (it.avaliacoes == 1) "vez" else "vezes"} (mínimo $minimo)",
+                valor = if (it.avaliacoes == 0) "nova" else "${it.avaliacoes} ${if (it.avaliacoes == 1) "vez" else "vezes"}",
                 emFalta = true,
             )
         }
 
     val abaixo = prontidao.competencias
-        .filter { it.avaliacoes >= MIN_AVALIACOES && it.media != null && it.media < MEDIA_MINIMA }
+        .filter { it.avaliacoes >= minimo && it.media != null && it.media < mediaMinima }
         .sortedBy { it.media }
         .map {
-            ItemTreino(it.competencia, "Média das 3 últimas abaixo de 4", formatarMedia(it.media!!), emFalta = true)
+            ItemTreino(
+                it.competencia,
+                "Média das $ULTIMAS_AVALIACOES últimas abaixo de ${formatarMedia(mediaMinima)}",
+                formatarMedia(it.media!!),
+                emFalta = true,
+            )
         }
 
     val noLimite = prontidao.competencias

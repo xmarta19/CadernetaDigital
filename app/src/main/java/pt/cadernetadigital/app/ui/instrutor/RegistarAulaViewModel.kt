@@ -54,7 +54,10 @@ class RegistarAulaViewModel(
     // Para medir o tempo de registo (meta: menos de 30 segundos).
     private val abertoEm = SystemClock.elapsedRealtime()
 
-    private val _estado = MutableStateFlow(RegistoEstado())
+    // Começa com 60 minutos, ou com a primeira duração rápida da escola se 60 não for uma delas.
+    private val _estado = MutableStateFlow(
+        RegistoEstado(duracaoMin = container.definicoes.value.duracoes.let { if (60 in it) 60 else it.first() }),
+    )
     val estado: StateFlow<RegistoEstado> = _estado.asStateFlow()
 
     val inicio: Long get() = inicioAula

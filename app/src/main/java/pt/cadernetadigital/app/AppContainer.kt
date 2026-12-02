@@ -6,7 +6,14 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreSettings
 import com.google.firebase.firestore.MemoryCacheSettings
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
+import pt.cadernetadigital.app.data.EscolaFirestore
+import pt.cadernetadigital.app.model.DefinicoesEscola
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import pt.cadernetadigital.app.data.AulasFirestore
@@ -54,7 +61,31 @@ class AppContainer(context: Context) {
     val authRepository by lazy { AuthRepository(auth) }
     val userRepository by lazy { UserRepository(firestore, preferencias) }
     val rede by lazy { Rede(appContext) }
-    val aulasFirestore by lazy { AulasFirestore(firestore) }
+    val aulasFirestore by lazy { AulasFirestore(firestore) { _definicoes.value } }
+    private val escolaFirestore by lazy { EscolaFirestore(firestore) }
+
+    private val _definicoes by lazy { MutableStateFlow(preferencias.definicoes()) }
+
+    /** Regras da escola (mínimo de aulas, horário, durações). Guardadas no telemóvel para funcionar sem rede. */
+    val definicoes: StateFlow<DefinicoesEscola> get() = _definicoes
+
+    private val escopo = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var ouvirDefinicoesJob: Job? = null
+
+    /** Começa a ouvir as definições da escola no Firestore (uma vez por sessão). Sem rede, fica o que está guardado. */
+    fun ouvirDefinicoes() {
+        if (!firebaseConfigurado || ouvirDefinicoesJob?.isActive == true) return
+        ouvirDefinicoesJob = escopo.launch {
+            try {
+                escolaFirestore.definicoes().collect { d ->
+                    _definicoes.value = d
+                    preferencias.guardarDefinicoes(d)
+                }
+            } catch (e: Exception) {
+                android.util.Log.w("Escola", "Não foi possível ler as definições da escola", e)
+            }
+        }
+    }
     val marcacoesFirestore by lazy { MarcacoesFirestore(firestore) }
 
     private val online by lazy { OnlineLessonRepository(aulasFirestore, aulaDao, rede) }
@@ -127,6 +158,7 @@ class AppContainer(context: Context) {
     }
 
     fun terminarSessao() {
+        ouvirDefinicoesJob?.cancel()
         if (firebaseConfigurado) authRepository.sair()
         userRepository.limparUtilizadorGuardado()
     }

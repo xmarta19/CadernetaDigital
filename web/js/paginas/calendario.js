@@ -1,7 +1,7 @@
 // Calendário semanal por instrutor, com os pedidos dos alunos e nova marcação.
-import { dados, instrutores, alunos, nomeDe, pedidosPorResponder, avisar, mensagemDeErro, desenhar, estaAtivo } from "../app.js";
+import { dados, instrutores, alunos, nomeDe, pedidosPorResponder, avisar, mensagemDeErro, desenhar, estaAtivo, definicoes } from "../app.js";
 import { marcar, aceitar, apagarMarcacao } from "../acoes.js";
-import { esc, horasDoDia, inicioDoBloco, inicioDaSemana, maisDias, nomeDia, diaEMes, dataEHora, dataCurta } from "../util.js";
+import { esc, horasDoDia, horasDaSemana, inicioDoBloco, inicioDaSemana, maisDias, nomeDia, diaEMes, dataEHora, dataCurta } from "../util.js";
 
 export function paginaCalendario(raiz, _parametro, estado) {
   const listaInstrutores = instrutores().filter(estaAtivo);
@@ -10,7 +10,9 @@ export function paginaCalendario(raiz, _parametro, estado) {
   }
   estado.semana ??= 0;
   const segunda = maisDias(inicioDaSemana(new Date()), 7 * estado.semana);
-  const dias = [0, 1, 2, 3, 4, 5].map((n) => maisDias(segunda, n));
+  // Só os dias em que a escola abre (segundo as definições), incluindo o domingo se abrir.
+  const horario = definicoes().horario;
+  const dias = [0, 1, 2, 3, 4, 5, 6].map((n) => maisDias(segunda, n)).filter((d) => horasDoDia(d, horario).length > 0);
   const agora = Date.now();
   const daAgenda = new Map(
     dados.marcacoes.filter((m) => m.instrutorId === estado.instrutorId).map((m) => [m.inicio, m]),
@@ -21,7 +23,7 @@ export function paginaCalendario(raiz, _parametro, estado) {
     <div class="cabecalho">
       <div>
         <h1>Calendário</h1>
-        <p class="sub">Semana de ${diaEMes(dias[0])} a ${diaEMes(dias[5])}</p>
+        <p class="sub">Semana de ${diaEMes(dias[0])} a ${diaEMes(dias[dias.length - 1])}</p>
       </div>
       <div class="acoes">
         <label class="campo" style="flex-direction: row; align-items: center; gap: 8px">Instrutor
@@ -44,10 +46,10 @@ export function paginaCalendario(raiz, _parametro, estado) {
         </div>
         ${listaInstrutores.length === 0 ? `<p class="nota">Ainda não há instrutores. Convida um na página Convites.</p>` : `
         <div class="tabela-caixa">
-          <div class="semana">
+          <div class="semana" style="grid-template-columns: 56px repeat(${dias.length}, minmax(0, 1fr))">
             <span></span>
             ${dias.map((d) => `<div class="dia"><span>${nomeDia(d)}</span><strong>${d.getDate()}</strong></div>`).join("")}
-            ${[9, 10, 11, 12, 13, 14, 15, 16, 17, 18].map((h) => `
+            ${horasDaSemana(horario).map((h) => `
               <span class="hora">${String(h).padStart(2, "0")}:00</span>
               ${dias.map((d) => bloco(d, h, daAgenda, agora)).join("")}
             `).join("")}
@@ -100,7 +102,7 @@ export function paginaCalendario(raiz, _parametro, estado) {
 }
 
 function bloco(dia, hora, daAgenda, agora) {
-  if (!horasDoDia(dia).includes(hora)) return `<div class="bloco fechado">Fechado</div>`;
+  if (!horasDoDia(dia, definicoes().horario).includes(hora)) return `<div class="bloco fechado">Fechado</div>`;
   const inicio = inicioDoBloco(dia, hora);
   const m = daAgenda.get(inicio);
   if (m) {

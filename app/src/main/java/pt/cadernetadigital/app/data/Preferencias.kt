@@ -2,6 +2,10 @@ package pt.cadernetadigital.app.data
 
 import android.content.Context
 import androidx.core.content.edit
+import pt.cadernetadigital.app.model.DefinicoesEscola
+import pt.cadernetadigital.app.model.MEDIA_MINIMA
+import pt.cadernetadigital.app.model.MIN_AULAS
+import pt.cadernetadigital.app.model.MIN_AVALIACOES
 import pt.cadernetadigital.app.model.Perfil
 import pt.cadernetadigital.app.model.Utilizador
 
@@ -39,6 +43,32 @@ class Preferencias(context: Context) {
         remove(INSTRUTOR_ID)
     }
 
+    /** Guarda as definições da escola, para a app as ter mesmo sem rede. */
+    fun guardarDefinicoes(d: DefinicoesEscola) = prefs.edit {
+        putInt(DEF_MIN_AULAS, d.minAulas)
+        putInt(DEF_MIN_AVALIACOES, d.minAvaliacoes)
+        putFloat(DEF_MEDIA, d.mediaMinima.toFloat())
+        // "1=9-19;6=9-13" (dia da semana = abre - fecha)
+        putString(DEF_HORARIO, d.horario.entries.joinToString(";") { (dia, h) -> "${dia.value}=${h.abre}-${h.fecha}" })
+        putString(DEF_DURACOES, d.duracoes.joinToString(","))
+    }
+
+    /** Últimas definições da escola guardadas, ou as por omissão se ainda não houver. */
+    fun definicoes(): DefinicoesEscola {
+        if (!prefs.contains(DEF_MIN_AULAS)) return DefinicoesEscola()
+        val horario = prefs.getString(DEF_HORARIO, "").orEmpty().split(";").mapNotNull { parte ->
+            val (dia, horas) = parte.split("=").takeIf { it.size == 2 } ?: return@mapNotNull null
+            dia to horas.split("-").mapNotNull { it.toIntOrNull() }
+        }.toMap()
+        return DefinicoesEscola.deValores(
+            minAulas = prefs.getInt(DEF_MIN_AULAS, MIN_AULAS),
+            minAvaliacoes = prefs.getInt(DEF_MIN_AVALIACOES, MIN_AVALIACOES),
+            mediaMinima = prefs.getFloat(DEF_MEDIA, MEDIA_MINIMA.toFloat()).toDouble(),
+            horario = horario,
+            duracoes = prefs.getString(DEF_DURACOES, "").orEmpty().split(",").mapNotNull { it.toIntOrNull() },
+        )
+    }
+
     /** Abordagem de gravação das aulas ("A" ou "B"), escolhida nas definições. Por omissão, B. */
     var modoGravacao: String
         get() = prefs.getString(MODO, "B") ?: "B"
@@ -46,6 +76,11 @@ class Preferencias(context: Context) {
 
     private companion object {
         const val MODO = "modoGravacao"
+        const val DEF_MIN_AULAS = "defMinAulas"
+        const val DEF_MIN_AVALIACOES = "defMinAvaliacoes"
+        const val DEF_MEDIA = "defMediaMinima"
+        const val DEF_HORARIO = "defHorario"
+        const val DEF_DURACOES = "defDuracoes"
         const val UID = "uid"
         const val NOME = "nome"
         const val PERFIL = "perfil"

@@ -32,6 +32,11 @@ export function apagarMarcacao(marcacaoId) {
   return b.commit();
 }
 
+/** Guarda as definições da escola (só o admin; as regras do Firestore validam os limites). */
+export function guardarDefinicoes(d) {
+  return setDoc(doc(db, "escola", "definicoes"), { ...d, alteradoPor: dados.eu.uid, alteradoEm: Date.now() });
+}
+
 /** Desativa (false) ou reativa (true) o acesso de uma pessoa. Os dados dela ficam guardados. */
 export function mudarAcesso(uid, ativo) {
   return updateDoc(doc(db, "users", uid), { ativo });

@@ -91,15 +91,16 @@ class InstrutorViewModel(private val container: AppContainer) : ViewModel() {
             ::Dados,
         )
 
-        combine(dados, container.aulaDao.contarPendentes(), aviso, mensagem, container.modoGravacao) {
-                d, pendentes, textoAviso, textoMensagem, modo ->
+        val dadosEDefinicoes = combine(dados, container.definicoes, ::Pair)
+        combine(dadosEDefinicoes, container.aulaDao.contarPendentes(), aviso, mensagem, container.modoGravacao) {
+                (d, definicoes), pendentes, textoAviso, textoMensagem, modo ->
             val porAluno = d.aulas.map { it.paraModelo() }.groupBy { it.alunoId }
             InstrutorEstado(
                 instrutor = instrutor,
                 aCarregar = false,
                 alunos = d.alunos.map { entidade ->
                     val doAluno = porAluno[entidade.uid].orEmpty()
-                    AlunoComAulas(entidade.paraModelo(), doAluno, avaliarProntidao(doAluno))
+                    AlunoComAulas(entidade.paraModelo(), doAluno, avaliarProntidao(doAluno, definicoes))
                 },
                 marcacoes = d.marcacoes.map { it.paraModelo() },
                 pendentes = pendentes,
@@ -112,6 +113,7 @@ class InstrutorViewModel(private val container: AppContainer) : ViewModel() {
 
     init {
         if (instrutor != null) {
+            container.ouvirDefinicoes()
             espelhar(instrutor.uid)
             // Se ficaram aulas pendentes de uma sessão anterior, tenta enviá-las.
             SyncWorker.agendar(container.appContext)

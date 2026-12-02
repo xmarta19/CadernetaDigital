@@ -1,6 +1,6 @@
 // Lista de alunos com o resumo de cada um (aulas, última e próxima aula, estado). Sem notas.
-import { dados, alunos, instrutores, nomeDe, eAdmin, desenhar, estaAtivo } from "../app.js";
-import { esc, dataCurta, dataEHora, MIN_AULAS } from "../util.js";
+import { dados, alunos, instrutores, nomeDe, eAdmin, desenhar, estaAtivo, definicoes } from "../app.js";
+import { esc, dataCurta, dataEHora } from "../util.js";
 import { estadoDoAluno, botaoAcesso, ligarBotoesAcesso } from "./comum.js";
 
 export function paginaAlunos(raiz, _parametro, estado) {
@@ -45,7 +45,7 @@ export function paginaAlunos(raiz, _parametro, estado) {
               return `<tr class="${estaAtivo(a) ? "" : "desativado"}">
                 <td>${nome}</td>
                 <td>${esc(nomeDe(a.instrutorId))}</td>
-                <td>${r?.aulas ?? 0} / ${MIN_AULAS}</td>
+                <td>${r?.aulas ?? 0} / ${definicoes().minAulas}</td>
                 <td>${r ? esc(dataCurta(r.ultimaAula)) : "-"}</td>
                 <td>${proxima ? esc(dataEHora(proxima.inicio)) : `<span class="nota">Sem marcação</span>`}</td>
                 <td><span class="chip ${e.tipo}">${esc(e.texto)}</span></td>

@@ -1,5 +1,6 @@
 package pt.cadernetadigital.app.ui.instrutor
 
+import pt.cadernetadigital.app.ui.componentes.LocalDefinicoes
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.material3.AlertDialog
@@ -73,7 +74,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import pt.cadernetadigital.app.model.Competencias
-import pt.cadernetadigital.app.model.DURACOES_AULA
 import pt.cadernetadigital.app.model.competenciasATreinar
 import pt.cadernetadigital.app.ui.componentes.BarraTopo
 import pt.cadernetadigital.app.ui.componentes.CaixaErro
@@ -95,7 +95,10 @@ fun RegistarAulaScreen(
     var proxima by rememberSaveable { mutableStateOf<Long?>(null) }
     // Guarda que a próxima aula já foi pedida: se o ecrã rodar durante a confirmação, não a marca outra vez.
     var proximaPedida by rememberSaveable { mutableStateOf(false) }
-    val sugestoes = remember(ocupados) { HorarioEscola.proximosBlocosLivres(System.currentTimeMillis(), ocupados) }
+    val definicoes = LocalDefinicoes.current
+    val sugestoes = remember(ocupados, definicoes.horario) {
+        HorarioEscola.proximosBlocosLivres(System.currentTimeMillis(), ocupados, horario = definicoes.horario)
+    }
 
     LaunchedEffect(estado.guardada) {
         if (estado.guardada) {
@@ -129,7 +132,7 @@ fun RegistarAulaScreen(
     }
 
     // Duração fora das rápidas (45, 60, 90): mostra os botões de menos e mais.
-    var outraDuracao by rememberSaveable { mutableStateOf(estado.duracaoMin !in DURACOES_AULA) }
+    var outraDuracao by rememberSaveable { mutableStateOf(estado.duracaoMin !in definicoes.duracoes) }
 
     val aTreinar = item?.let { competenciasATreinar(it.prontidao).filter { t -> t.emFalta } }
         .orEmpty().map { it.competencia.id }.toSet()
@@ -149,7 +152,7 @@ fun RegistarAulaScreen(
             Spacer(Modifier.height(10.dp))
             Titulo("Duração")
             Escolhas(
-                opcoes = DURACOES_AULA + OUTRA_DURACAO,
+                opcoes = definicoes.duracoes + OUTRA_DURACAO,
                 escolhida = if (outraDuracao) OUTRA_DURACAO else estado.duracaoMin,
                 texto = { if (it == OUTRA_DURACAO) "Outra" else "$it min" },
                 aoEscolher = { min ->

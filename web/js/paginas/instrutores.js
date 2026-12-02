@@ -1,12 +1,12 @@
 // Página dos instrutores: ocupação da semana, aulas registadas, médias e alunos. Sem notas individuais.
-import { dados, alunos, instrutores, eAdmin, estaAtivo } from "../app.js";
-import { esc, inicioDaSemana, maisDias, formatarMedia, COMPETENCIAS, iniciais, MIN_AULAS } from "../util.js";
+import { dados, alunos, instrutores, eAdmin, estaAtivo, definicoes } from "../app.js";
+import { esc, inicioDaSemana, maisDias, formatarMedia, COMPETENCIAS, iniciais, blocosPorSemana } from "../util.js";
 import { mediasDasEstatisticas, estadoDoAluno, botaoAcesso, ligarBotoesAcesso } from "./comum.js";
 
-// Blocos de 1 hora por semana: 5 dias com 10 blocos e o sábado com 4.
-const BLOCOS_SEMANA = 54;
-
 export function paginaInstrutores(raiz) {
+  // Blocos de 1 hora por semana, segundo o horário da escola.
+  const BLOCOS_SEMANA = blocosPorSemana(definicoes().horario);
+  const MIN_AULAS = definicoes().minAulas;
   const segunda = inicioDaSemana(new Date()).getTime();
   const domingo = maisDias(new Date(segunda), 7).getTime();
   const resumos = new Map(dados.resumos.map((r) => [r.id, r]));

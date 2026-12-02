@@ -1,6 +1,6 @@
 // Ficha completa de um aluno, com as notas. Só o admin a vê (as regras só deixam o admin ler as aulas).
 import { db, collection, query, where, getDocs } from "../firebase.js";
-import { dados, nomeDe, eAdmin, desenhar, mensagemDeErro } from "../app.js";
+import { dados, nomeDe, eAdmin, desenhar, mensagemDeErro, definicoes } from "../app.js";
 import { esc, avaliarProntidao, dataCurta, dataEHora, formatarMedia, COMPETENCIAS, iniciais } from "../util.js";
 import { barrasCompetencias } from "./comum.js";
 
@@ -36,7 +36,7 @@ export function paginaAluno(raiz, alunoId, estado) {
   if (estado.erro) { raiz.innerHTML = cabecalho + `<p class="erro">${esc(estado.erro)}</p>`; return; }
   if (!estado.aulas) { raiz.innerHTML = cabecalho + `<p class="nota">A carregar as aulas...</p>`; return; }
 
-  const p = avaliarProntidao(estado.aulas);
+  const p = avaliarProntidao(estado.aulas, definicoes());
   const medias = Object.fromEntries(p.competencias.map((c) => [c.competencia.id, c.media]));
   const mediasValidas = p.competencias.map((c) => c.media).filter((m) => m !== null);
   const mediaGeral = mediasValidas.length ? mediasValidas.reduce((s, m) => s + m, 0) / mediasValidas.length : null;

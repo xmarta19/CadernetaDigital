@@ -13,7 +13,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -69,8 +68,9 @@ class AlunoViewModel(private val container: AppContainer) : ViewModel() {
             .catch { e -> Log.w("Aluno", "Ocupação", e); emit(emptySet()) }
             .onStart { emit(emptySet()) }
 
-        val principal = aulas
-            .map { lista -> AlunoEstado(aluno, aCarregar = false, aulas = lista, prontidao = avaliarProntidao(lista)) }
+        val principal = combine(aulas, container.definicoes) { lista, definicoes ->
+            AlunoEstado(aluno, aCarregar = false, aulas = lista, prontidao = avaliarProntidao(lista, definicoes))
+        }
             .catch { e ->
                 Log.w("Aluno", "Não foi possível ler as aulas", e)
                 val texto = if (e is FirebaseFirestoreException &&
@@ -83,6 +83,10 @@ class AlunoViewModel(private val container: AppContainer) : ViewModel() {
         combine(principal, marcacoes, ocupados, mensagem) { base, m, o, texto ->
             base.copy(marcacoes = m, ocupados = o, mensagem = texto)
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AlunoEstado(aluno))
+    }
+
+    init {
+        if (aluno != null) container.ouvirDefinicoes()
     }
 
     fun limparMensagem() {

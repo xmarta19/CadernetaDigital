@@ -1,5 +1,6 @@
 package pt.cadernetadigital.app
 
+import pt.cadernetadigital.app.ui.componentes.LocalDefinicoes
 import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -18,6 +19,9 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Scaffold
 import androidx.compose.ui.Modifier
@@ -32,7 +36,10 @@ class MainActivity : ComponentActivity() {
             statusBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
         )
+        val container = (application as CadernetaApp).container
         setContent {
+            val definicoes by container.definicoes.collectAsStateWithLifecycle()
+            CompositionLocalProvider(LocalDefinicoes provides definicoes) {
             CadernetaDigitalTheme {
                 // A barra de estado fica da cor dos cabeçalhos (sálvia claro), para o topo ser um bloco só.
                 Scaffold(
@@ -49,6 +56,7 @@ class MainActivity : ComponentActivity() {
                         AppNavHost(modifier = Modifier.weight(1f))
                     }
                 }
+            }
             }
         }
     }

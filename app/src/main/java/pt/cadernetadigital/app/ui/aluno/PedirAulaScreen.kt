@@ -1,5 +1,6 @@
 package pt.cadernetadigital.app.ui.aluno
 
+import pt.cadernetadigital.app.ui.componentes.LocalDefinicoes
 import androidx.compose.foundation.layout.Arrangement
 import pt.cadernetadigital.app.ui.theme.FormaBotao
 import pt.cadernetadigital.app.ui.theme.coresAcaoPrincipal
@@ -37,7 +38,8 @@ import java.time.LocalDate
 @Composable
 fun PedirAulaScreen(estado: AlunoEstado, aoPedir: (inicio: Long, depois: (Boolean) -> Unit) -> Unit, aoVoltar: () -> Unit) {
     val agora = System.currentTimeMillis()
-    val dias = HorarioEscola.proximosDiasAbertos(LocalDate.now(HorarioEscola.ZONA), 6)
+    val horario = LocalDefinicoes.current.horario
+    val dias = HorarioEscola.proximosDiasAbertos(LocalDate.now(HorarioEscola.ZONA), 6, horario)
     var diaEscolhido by rememberSaveable { mutableStateOf(dias.first().toEpochDay()) }
     var inicio by rememberSaveable { mutableStateOf<Long?>(null) }
     // remember e não rememberSaveable: ao rodar o ecrã, o pedido em curso já não consegue desligar este estado.
@@ -45,7 +47,7 @@ fun PedirAulaScreen(estado: AlunoEstado, aoPedir: (inicio: Long, depois: (Boolea
     // Se o dia guardado já passou (ecrã aberto de um dia para o outro), volta ao primeiro.
     val dia = LocalDate.ofEpochDay(diaEscolhido).takeIf { it in dias } ?: dias.first()
 
-    val blocos = HorarioEscola.horasDoDia(dia).map { h ->
+    val blocos = HorarioEscola.horasDoDia(dia, horario).map { h ->
         val i = HorarioEscola.inicioDoBloco(dia, h)
         Bloco(i, "%02d:00".format(h), ocupado = i in estado.ocupados || i <= agora)
     }
