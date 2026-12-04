@@ -23,6 +23,7 @@ export const ULTIMAS_AVALIACOES = 3;
  * horario: dia da semana (1 = segunda ... 7 = domingo) -> [abre, fecha]. Um dia que falta está fechado.
  */
 export const DEFINICOES_PADRAO = Object.freeze({
+  nome: "",
   minAulas: 30,
   minAvaliacoes: 2,
   mediaMinima: 4,

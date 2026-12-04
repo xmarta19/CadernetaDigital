@@ -12,6 +12,8 @@ data class HorarioDia(val abre: Int, val fecha: Int) {
  * Só o admin as muda, no painel web. Os valores por omissão são os que a app usava antes.
  */
 data class DefinicoesEscola(
+    /** Nome da escola (pode estar vazio). Aparece nas fichas. */
+    val nome: String = "",
     /** Mínimo de aulas para ir a exame. */
     val minAulas: Int = MIN_AULAS,
     /** Quantas vezes cada competência tem de ser avaliada. */
@@ -46,6 +48,7 @@ data class DefinicoesEscola(
             horario: Map<*, *>?,
             duracaoAula: Number?,
             maxSeguidas: Number?,
+            nome: Any? = null,
         ): DefinicoesEscola {
             val padrao = DefinicoesEscola()
             val dias = horario?.mapNotNull { (chave, valor) ->
@@ -55,6 +58,7 @@ data class DefinicoesEscola(
                 DayOfWeek.of(dia) to HorarioDia(horas[0], horas[1])
             }?.toMap()
             return DefinicoesEscola(
+                nome = (nome as? String)?.trim()?.take(80).orEmpty(),
                 minAulas = minAulas?.toInt()?.takeIf { it in 1..200 } ?: padrao.minAulas,
                 minAvaliacoes = minAvaliacoes?.toInt()?.takeIf { it in 1..10 } ?: padrao.minAvaliacoes,
                 mediaMinima = mediaMinima?.toDouble()?.takeIf { it in 1.0..5.0 } ?: padrao.mediaMinima,

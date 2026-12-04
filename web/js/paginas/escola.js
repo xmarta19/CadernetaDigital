@@ -27,6 +27,13 @@ export function paginaEscola(raiz, _parametro, estado) {
 
     <form id="form-escola" class="definicoes" novalidate>
       <section class="cartao">
+        <h2>Dados da escola</h2>
+        <label class="campo">Nome da escola
+          <input id="d-nome" type="text" maxlength="80" autocomplete="organization" value="${esc(f.nome)}">
+        </label>
+      </section>
+
+      <section class="cartao">
         <h2>Pronto para exame</h2>
         <div class="campos-linha">
           <label class="campo">Mínimo de aulas
@@ -85,6 +92,7 @@ export function paginaEscola(raiz, _parametro, estado) {
     </form>`;
 
   // Guarda cada alteração no estado do formulário
+  raiz.querySelector("#d-nome").addEventListener("input", (e) => { f.nome = e.target.value; editado(); });
   raiz.querySelector("#d-min-aulas").addEventListener("input", (e) => { f.minAulas = e.target.value; editado(); });
   raiz.querySelector("#d-min-avaliacoes").addEventListener("input", (e) => { f.minAvaliacoes = e.target.value; editado(); });
   raiz.querySelector("#d-media").addEventListener("input", (e) => { f.mediaMinima = e.target.value; editado(); });
@@ -130,6 +138,7 @@ export function paginaEscola(raiz, _parametro, estado) {
 
 function copiar(d) {
   return {
+    nome: d.nome,
     minAulas: d.minAulas,
     minAvaliacoes: d.minAvaliacoes,
     mediaMinima: d.mediaMinima,
@@ -147,6 +156,7 @@ function seletor(atributo, valor, de, ate, desligado, rotulo) {
 
 /** Confere os valores antes de guardar. As regras do Firestore conferem o mesmo no servidor. */
 function validar(f) {
+  const nome = String(f.nome ?? "").trim().replace(/\s+/g, " ");
   const minAulas = Number(f.minAulas);
   const minAvaliacoes = Number(f.minAvaliacoes);
   const mediaMinima = Number(f.mediaMinima);
@@ -155,7 +165,8 @@ function validar(f) {
   const horario = Object.fromEntries(Object.entries(f.horario).map(([k, v]) => [k, [Number(v[0]), Number(v[1])]]));
 
   const erro =
-    !Number.isInteger(minAulas) || minAulas < 1 || minAulas > 200 ? "O mínimo de aulas tem de ser um número inteiro entre 1 e 200."
+    nome.length > 80 ? "O nome da escola tem de ter até 80 letras."
+    : !Number.isInteger(minAulas) || minAulas < 1 || minAulas > 200 ? "O mínimo de aulas tem de ser um número inteiro entre 1 e 200."
       : !Number.isInteger(minAvaliacoes) || minAvaliacoes < 1 || minAvaliacoes > 10 ? "As avaliações por competência têm de ser entre 1 e 10."
         : !(mediaMinima >= 1 && mediaMinima <= 5) ? "A média mínima tem de ser entre 1 e 5."
           : Object.keys(horario).length === 0 ? "A escola tem de abrir pelo menos um dia."
@@ -164,5 +175,5 @@ function validar(f) {
                 ? "Uma aula tem de durar entre 30 e 120 minutos, de 5 em 5."
                 : ![1, 2, 3].includes(maxSeguidas) ? "Escolhe quantas aulas seguidas se podem marcar."
                   : null;
-  return { erro, valores: { minAulas, minAvaliacoes, mediaMinima, horario, duracaoAula, maxSeguidas } };
+  return { erro, valores: { nome, minAulas, minAvaliacoes, mediaMinima, horario, duracaoAula, maxSeguidas } };
 }

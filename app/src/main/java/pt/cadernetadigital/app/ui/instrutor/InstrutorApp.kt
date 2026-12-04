@@ -57,6 +57,7 @@ import pt.cadernetadigital.app.R
 import pt.cadernetadigital.app.ui.componentes.Avatar
 import pt.cadernetadigital.app.ui.componentes.BarraTopo
 import pt.cadernetadigital.app.ui.componentes.Cartao
+import pt.cadernetadigital.app.ui.componentes.LocalDefinicoes
 import pt.cadernetadigital.app.ui.componentes.EcraComSeparadores
 import pt.cadernetadigital.app.ui.componentes.Separador
 import androidx.compose.foundation.pager.rememberPagerState
@@ -114,6 +115,7 @@ fun InstrutorApp(aoSair: () -> Unit) {
     }
 
     Scaffold(contentWindowInsets = WindowInsets(0)) { padding ->
+        val definicoes = LocalDefinicoes.current
         NavHost(nav, startDestination = RotasInstrutor.PRINCIPAL, modifier = Modifier.padding(padding)) {
             composable(RotasInstrutor.PRINCIPAL) {
                 EcraComSeparadores(
@@ -147,8 +149,9 @@ fun InstrutorApp(aoSair: () -> Unit) {
                                 val blocos = conteudoFichaInstrutor(
                                     instrutor,
                                     container.authRepository.contaAtual?.email,
+                                    definicoes.nome,
                                     estado.alunos.map { AlunoNaFicha(it.aluno.nome, it.aulas, it.prontidao) },
-                                    estado.marcacoes,
+                                    definicoes,
                                     System.currentTimeMillis(),
                                 )
                                 FichaPdf.gerar(ctx, blocos, "ficha-instrutor.pdf")

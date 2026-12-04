@@ -28,6 +28,7 @@ class EscolaFirestore(private val db: FirebaseFirestore) {
                     horario = snap.get("horario") as? Map<*, *>,
                     duracaoAula = snap.get("duracaoAula") as? Number,
                     maxSeguidas = snap.get("maxSeguidas") as? Number,
+                    nome = snap.get("nome"),
                 ),
             )
         }

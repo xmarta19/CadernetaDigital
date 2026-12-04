@@ -2,7 +2,6 @@ package pt.cadernetadigital.app.ui.aluno
 
 import android.content.Context
 import android.widget.Toast
-import pt.cadernetadigital.app.CadernetaApp
 import pt.cadernetadigital.app.ui.ficha.BotaoFicha
 import pt.cadernetadigital.app.ui.ficha.FichaPdf
 import pt.cadernetadigital.app.ui.ficha.conteudoFichaAluno
@@ -40,6 +39,7 @@ import pt.cadernetadigital.app.R
 import pt.cadernetadigital.app.ui.componentes.Avatar
 import pt.cadernetadigital.app.ui.componentes.BarraTopo
 import pt.cadernetadigital.app.ui.componentes.Cartao
+import pt.cadernetadigital.app.ui.componentes.LocalDefinicoes
 import pt.cadernetadigital.app.ui.componentes.EcraComSeparadores
 import pt.cadernetadigital.app.ui.componentes.Separador
 import androidx.compose.foundation.pager.rememberPagerState
@@ -72,7 +72,6 @@ fun AlunoApp(aoSair: () -> Unit) {
     val paginas = rememberPagerState { SEPARADORES.size }
     val escopo = rememberCoroutineScope()
     val contexto = LocalContext.current
-    val container = (contexto.applicationContext as CadernetaApp).container
 
     // Mensagens curtas depois de pedir ou cancelar uma aula.
     LaunchedEffect(estado.mensagem) {
@@ -83,6 +82,7 @@ fun AlunoApp(aoSair: () -> Unit) {
     }
 
     Scaffold(contentWindowInsets = WindowInsets(0)) { padding ->
+        val definicoes = LocalDefinicoes.current
         NavHost(nav, startDestination = RotasAluno.PRINCIPAL, modifier = Modifier.padding(padding)) {
             composable(RotasAluno.PRINCIPAL) {
                 EcraComSeparadores(SEPARADORES, paginas) { indice ->
@@ -119,8 +119,7 @@ fun AlunoApp(aoSair: () -> Unit) {
                     gerarFicha = { ctx ->
                         val aluno = checkNotNull(estado.aluno) { "Sem aluno" }
                         val blocos = conteudoFichaAluno(
-                            aluno, container.authRepository.contaAtual?.email,
-                            estado.aulas, estado.prontidao, estado.marcacoes, System.currentTimeMillis(),
+                            aluno, definicoes.nome, estado.aulas, estado.prontidao, System.currentTimeMillis(),
                         )
                         FichaPdf.gerar(ctx, blocos, "ficha-aluno.pdf")
                     },

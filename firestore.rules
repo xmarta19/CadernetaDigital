@@ -177,8 +177,9 @@ service cloud.firestore {
     }
 
     function definicoesValidas(d) {
-      return d.keys().hasOnly(['minAulas', 'minAvaliacoes', 'mediaMinima', 'horario', 'duracaoAula',
+      return d.keys().hasOnly(['nome', 'minAulas', 'minAvaliacoes', 'mediaMinima', 'horario', 'duracaoAula',
                                'maxSeguidas', 'alteradoPor', 'alteradoEm'])
+        && (!('nome' in d) || (d.nome is string && d.nome.size() <= 80))
         && d.minAulas is int && d.minAulas >= 1 && d.minAulas <= 200
         && d.minAvaliacoes is int && d.minAvaliacoes >= 1 && d.minAvaliacoes <= 10
         && d.mediaMinima is number && d.mediaMinima >= 1 && d.mediaMinima <= 5
