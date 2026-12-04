@@ -34,6 +34,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import pt.cadernetadigital.app.R
 import pt.cadernetadigital.app.model.Competencias
+import pt.cadernetadigital.app.model.tentativa
 import pt.cadernetadigital.app.ui.componentes.Avatar
 import pt.cadernetadigital.app.ui.componentes.CaixaErro
 import pt.cadernetadigital.app.ui.componentes.Cartao
@@ -41,7 +42,10 @@ import pt.cadernetadigital.app.ui.componentes.Chip
 import pt.cadernetadigital.app.ui.componentes.EsqueletoCartoes
 import pt.cadernetadigital.app.ui.dataCurta
 import pt.cadernetadigital.app.ui.dataEHora
+import pt.cadernetadigital.app.ui.theme.Laranja
 import pt.cadernetadigital.app.ui.theme.LaranjaClaro
+import pt.cadernetadigital.app.ui.theme.VerdeClaro
+import pt.cadernetadigital.app.ui.theme.VerdeEscuro
 import pt.cadernetadigital.app.ui.theme.LaranjaTexto
 import pt.cadernetadigital.app.ui.theme.Contorno
 import androidx.compose.foundation.BorderStroke
@@ -109,6 +113,28 @@ fun AlunoInicioScreen(
                         }
                     }
 
+                    estado.exameMarcado?.takeIf { it.fim > System.currentTimeMillis() }?.let { exame ->
+                        Surface(
+                            color = MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(1.5.dp, Laranja),
+                            shape = MaterialTheme.shapes.large,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable(role = Role.Button, onClickLabel = "Abrir agenda", onClick = aoAbrirAgenda),
+                        ) {
+                            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                val n = tentativa(exame, estado.exames)
+                                Text("Exame prático", style = MaterialTheme.typography.labelLarge, color = LaranjaTexto)
+                                Text(dataEHora(exame.inicio), style = MaterialTheme.typography.headlineSmall)
+                                Text(
+                                    (if (exame.blocos == 1) "1 hora" else "${exame.blocos} horas") + if (n > 1) ", $n.ª tentativa" else "",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+
                     estado.pedidos.firstOrNull()?.let { pedido ->
                         Surface(
                             color = LaranjaClaro,
@@ -122,7 +148,25 @@ fun AlunoInicioScreen(
                         }
                     }
 
-                    Cartao(
+                    val aprovado = estado.aprovado
+                    if (aprovado != null) {
+                        Surface(
+                            color = VerdeClaro,
+                            shape = MaterialTheme.shapes.large,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable(role = Role.Button, onClickLabel = "Ver progresso", onClick = aoAbrirProgresso),
+                        ) {
+                            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text("Aprovado no exame prático", style = MaterialTheme.typography.titleMedium, color = VerdeEscuro)
+                                Text(
+                                    "${dataCurta(aprovado.inicio)}, à ${tentativa(aprovado, estado.exames)}.ª tentativa",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = VerdeEscuro,
+                                )
+                            }
+                        }
+                    } else Cartao(
                         Modifier
                             .fillMaxWidth()
                             .clickable(role = Role.Button, onClickLabel = "Ver progresso", onClick = aoAbrirProgresso),

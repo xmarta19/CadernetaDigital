@@ -153,6 +153,7 @@ fun InstrutorApp(aoSair: () -> Unit) {
                                     estado.alunos.map { AlunoNaFicha(it.aluno.nome, it.aulas, it.prontidao) },
                                     definicoes,
                                     System.currentTimeMillis(),
+                                    estado.exames,
                                 )
                                 FichaPdf.gerar(ctx, blocos, "ficha-instrutor.pdf")
                             },

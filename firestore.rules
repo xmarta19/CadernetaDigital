@@ -331,7 +331,7 @@ service cloud.firestore {
     // e como só se pode criar se não existir, nunca há marcações sobrepostas.
     function marcacaoValida(d, id) {
       return d.keys().hasOnly(['alunoId', 'instrutorId', 'inicio', 'duracaoMin', 'estado',
-                               'criadaPor', 'criadoEm', 'lessonId'])
+                               'criadaPor', 'criadoEm', 'lessonId', 'exameId'])
         && id == d.instrutorId + '_' + string(d.inicio)
         && d.inicio is int
         && d.inicio > request.time.toMillis()
@@ -343,6 +343,16 @@ service cloud.firestore {
 
     function alunoDe(alunoId, instrutorId) {
       return utilizador(alunoId).get('instrutorId', null) == instrutorId;
+    }
+
+    // Um bloco ocupado por um exame prático: o exame existe no fim da escrita e o bloco está dentro dele.
+    function blocoDeExame(d) {
+      let e = getAfter(caminho('exames', d.exameId)).data;
+      return existsAfter(caminho('exames', d.exameId))
+        && e.alunoId == d.alunoId
+        && e.instrutorId == d.instrutorId
+        && d.inicio >= e.inicio
+        && d.inicio < e.inicio + e.blocos * 3600000;
     }
 
     function soMuda(campos) {
@@ -360,18 +370,22 @@ service cloud.firestore {
       allow create: if ativo() && marcacaoValida(request.resource.data, id) && (
         // O instrutor marca na sua agenda, para um aluno seu.
         (temPerfil('instrutor')
+          && !('exameId' in request.resource.data)
           && request.resource.data.instrutorId == eu()
           && request.resource.data.estado == 'MARCADA'
           && alunoDe(request.resource.data.alunoId, eu()))
         // O aluno pede uma aula ao seu instrutor.
         || (temPerfil('aluno')
+          && !('exameId' in request.resource.data)
           && request.resource.data.alunoId == eu()
           && request.resource.data.estado == 'PEDIDA'
           && alunoDe(eu(), request.resource.data.instrutorId))
         // A secretaria e o admin marcam para qualquer aluno com o seu instrutor.
+        // Também os blocos de um exame prático, junto com o exame.
         || (gestao()
           && request.resource.data.estado == 'MARCADA'
-          && alunoDe(request.resource.data.alunoId, request.resource.data.instrutorId))
+          && alunoDe(request.resource.data.alunoId, request.resource.data.instrutorId)
+          && (!('exameId' in request.resource.data) || blocoDeExame(request.resource.data)))
       );
 
       allow update: if ativo() && (
@@ -382,6 +396,7 @@ service cloud.firestore {
           && (resource.data.instrutorId == eu() || gestao()))
         // Registar a aula: só o instrutor, junto com a aula nova.
         || (resource.data.estado == 'MARCADA'
+          && !('exameId' in resource.data)
           && resource.data.instrutorId == eu()
           && request.resource.data.estado == 'REALIZADA'
           && soMuda(['estado', 'lessonId'])
@@ -389,11 +404,55 @@ service cloud.firestore {
       );
 
       // Cancelar ou recusar (aulas já realizadas não se apagam).
+      // Os blocos de um exame só saem com o próprio exame, e só pela secretaria ou pelo admin.
       allow delete: if ativo() && resource.data.estado != 'REALIZADA' && (
-        resource.data.instrutorId == eu()
-        || gestao()
-        || (resource.data.alunoId == eu() && resource.data.estado == 'PEDIDA')
+        ('exameId' in resource.data
+          ? gestao() && !existsAfter(caminho('exames', resource.data.exameId))
+          : (resource.data.instrutorId == eu()
+            || gestao()
+            || (resource.data.alunoId == eu() && resource.data.estado == 'PEDIDA')))
       );
+    }
+
+    // Exames práticos
+
+    // O ID é o do primeiro bloco (instrutorId_inicio). Os blocos ocupados são criados no mesmo lote.
+    function exameValido(d, id) {
+      return d.keys().hasOnly(['alunoId', 'instrutorId', 'tipo', 'inicio', 'blocos', 'criadoPor', 'criadoEm'])
+        && d.tipo == 'pratico'
+        && d.inicio is int
+        && d.inicio > request.time.toMillis()
+        && id == d.instrutorId + '_' + string(d.inicio)
+        && d.blocos is int && d.blocos >= 1 && d.blocos <= 3
+        && d.criadoPor == eu()
+        && d.criadoEm is int
+        && alunoDe(d.alunoId, d.instrutorId)
+        && existsAfter(caminho('marcacoes', id))
+        && (d.blocos < 2 || existsAfter(caminho('marcacoes', d.instrutorId + '_' + string(d.inicio + 3600000))))
+        && (d.blocos < 3 || existsAfter(caminho('marcacoes', d.instrutorId + '_' + string(d.inicio + 7200000))));
+    }
+
+    match /exames/{id} {
+      // O aluno do exame, o instrutor dele, a secretaria e o admin.
+      allow read: if ativo() && (
+        resource.data.alunoId == eu()
+        || resource.data.instrutorId == eu()
+        || gestao()
+      );
+
+      // Só a secretaria e o admin marcam, registam o resultado e cancelam.
+      allow create: if gestao() && exameValido(request.resource.data, id);
+
+      // O resultado só se regista depois da hora do exame.
+      allow update: if gestao()
+        && soMuda(['resultado', 'resultadoEm', 'resultadoPor'])
+        && request.resource.data.resultado in ['APROVADO', 'REPROVADO']
+        && resource.data.inicio <= request.time.toMillis()
+        && request.resource.data.resultadoPor == eu()
+        && request.resource.data.resultadoEm is int;
+
+      // Cancelar um exame que ainda não tem resultado.
+      allow delete: if gestao() && !('resultado' in resource.data);
     }
 
     // Ocupação dos blocos: só instrutor e hora, sem o aluno.

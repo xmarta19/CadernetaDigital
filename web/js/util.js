@@ -153,7 +153,8 @@ export const DIA_MS = 86_400_000;
  */
 export function grupoSeguido(m, todas) {
   const porInicio = new Map(todas
-    .filter((x) => x.alunoId === m.alunoId && x.instrutorId === m.instrutorId && x.estado === m.estado)
+    .filter((x) => x.alunoId === m.alunoId && x.instrutorId === m.instrutorId && x.estado === m.estado
+      && (x.exameId ?? null) === (m.exameId ?? null))
     .map((x) => [x.inicio, x]));
   let primeiro = m.inicio;
   while (porInicio.has(primeiro - 3_600_000)) primeiro -= 3_600_000;

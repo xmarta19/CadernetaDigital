@@ -2,6 +2,7 @@ package pt.cadernetadigital.app.ui.aluno
 
 import androidx.compose.foundation.background
 import pt.cadernetadigital.app.ui.theme.FormaBotao
+import pt.cadernetadigital.app.ui.theme.Laranja
 import pt.cadernetadigital.app.ui.theme.coresAcaoPrincipal
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -35,6 +36,9 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import pt.cadernetadigital.app.R
 import pt.cadernetadigital.app.model.EstadoMarcacao
+import pt.cadernetadigital.app.model.Marcacao
+import pt.cadernetadigital.app.model.ResultadoExame
+import pt.cadernetadigital.app.model.tentativa
 import pt.cadernetadigital.app.model.grupoSeguido
 import pt.cadernetadigital.app.model.HorarioEscola
 import pt.cadernetadigital.app.ui.componentes.Cartao
@@ -45,11 +49,14 @@ import java.time.Instant
 
 /** Agenda do aluno: próximas aulas e pedidos, e as anteriores. */
 @Composable
-fun AlunoAgendaScreen(estado: AlunoEstado, aoPedir: () -> Unit, aoCancelarPedido: (pt.cadernetadigital.app.model.Marcacao) -> Unit) {
+fun AlunoAgendaScreen(estado: AlunoEstado, aoPedir: () -> Unit, aoCancelarPedido: (Marcacao) -> Unit) {
     var proximas by rememberSaveable { mutableStateOf(true) }
     val agora = System.currentTimeMillis()
-    val lista = if (proximas) estado.marcacoes.filter { it.inicio > agora && it.estado != EstadoMarcacao.REALIZADA }
-    else estado.marcacoes.filter { it.inicio <= agora || it.estado == EstadoMarcacao.REALIZADA }.asReversed()
+    val exames = estado.exames.associateBy { it.id }
+    // Um exame só passa para as anteriores quando acaba, com todos os blocos juntos.
+    fun futura(m: Marcacao) = (m.exameId?.let { exames[it]?.fim } ?: m.inicio) > agora
+    val lista = if (proximas) estado.marcacoes.filter { futura(it) && it.estado != EstadoMarcacao.REALIZADA }
+    else estado.marcacoes.filter { !futura(it) || it.estado == EstadoMarcacao.REALIZADA }.asReversed()
 
     Column(Modifier.fillMaxSize()) {
         Row(
@@ -91,7 +98,8 @@ fun AlunoAgendaScreen(estado: AlunoEstado, aoPedir: () -> Unit, aoCancelarPedido
                 val m = grupo.first()
                 val n = grupo.size
                 val d = Instant.ofEpochMilli(m.inicio).atZone(HorarioEscola.ZONA)
-                Cartao(Modifier.fillMaxWidth()) {
+                val exame = m.exameId?.let { exames[it] }
+                Cartao(Modifier.fillMaxWidth(), contorno = if (exame != null && proximas) Laranja else null) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(
                             Modifier
@@ -111,7 +119,10 @@ fun AlunoAgendaScreen(estado: AlunoEstado, aoPedir: () -> Unit, aoCancelarPedido
                                 style = MaterialTheme.typography.titleSmall,
                             )
                             Text(
-                                when (m.estado) {
+                                if (exame != null) {
+                                    val t = tentativa(exame, estado.exames)
+                                    "Exame prático" + if (proximas && t > 1) ", $t.ª tentativa" else ""
+                                } else when (m.estado) {
                                     EstadoMarcacao.PEDIDA -> if (n > 1) "$n aulas, à espera de confirmação" else "À espera de confirmação"
                                     EstadoMarcacao.MARCADA -> if (n > 1) "$n aulas seguidas" else "Aula marcada"
                                     EstadoMarcacao.REALIZADA -> if (n > 1) "$n aulas feitas" else "Aula feita"
@@ -120,7 +131,14 @@ fun AlunoAgendaScreen(estado: AlunoEstado, aoPedir: () -> Unit, aoCancelarPedido
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
-                        when (m.estado) {
+                        when {
+                            exame == null -> Unit
+                            proximas -> Chip("Exame", TipoChip.AVISO)
+                            exame.resultado == ResultadoExame.APROVADO -> Chip("Aprovado", TipoChip.PRINCIPAL)
+                            exame.resultado == ResultadoExame.REPROVADO -> Chip("Reprovado", TipoChip.AVISO)
+                            else -> Chip("Sem resultado")
+                        }
+                        if (exame == null) when (m.estado) {
                             EstadoMarcacao.PEDIDA -> Chip("Pedida", TipoChip.AVISO)
                             EstadoMarcacao.MARCADA -> Chip("Marcada", TipoChip.PRINCIPAL)
                             EstadoMarcacao.REALIZADA -> Chip("Feita")

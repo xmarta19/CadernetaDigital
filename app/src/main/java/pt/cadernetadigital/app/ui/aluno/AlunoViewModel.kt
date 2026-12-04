@@ -22,8 +22,10 @@ import pt.cadernetadigital.app.CadernetaApp
 import pt.cadernetadigital.app.data.HorarioOcupadoException
 import pt.cadernetadigital.app.model.Aula
 import pt.cadernetadigital.app.model.EstadoMarcacao
+import pt.cadernetadigital.app.model.Exame
 import pt.cadernetadigital.app.model.Marcacao
 import pt.cadernetadigital.app.model.Prontidao
+import pt.cadernetadigital.app.model.ResultadoExame
 import pt.cadernetadigital.app.model.Utilizador
 import pt.cadernetadigital.app.model.avaliarProntidao
 import pt.cadernetadigital.app.model.blocosSeguidos
@@ -40,12 +42,22 @@ data class AlunoEstado(
     val marcacoes: List<Marcacao> = emptyList(),
     /** Blocos ocupados na agenda do instrutor (sem saber de quem são). */
     val ocupados: Set<Long> = emptySet(),
+    /** Exames práticos do aluno, do mais antigo para o mais recente. */
+    val exames: List<Exame> = emptyList(),
     val erro: String? = null,
     val mensagem: String? = null,
 ) {
-    /** Próxima aula marcada (já aceite), se houver. */
+    /** Próxima aula marcada (já aceite), se houver. Os blocos de exame não contam. */
     val proximaAula: Marcacao?
-        get() = marcacoes.firstOrNull { it.estado == EstadoMarcacao.MARCADA && it.inicio > System.currentTimeMillis() }
+        get() = marcacoes.firstOrNull {
+            it.estado == EstadoMarcacao.MARCADA && it.exameId == null && it.inicio > System.currentTimeMillis()
+        }
+
+    /** Exame prático ainda por fazer (ou à espera do resultado). */
+    val exameMarcado: Exame? get() = exames.lastOrNull { it.resultado == null }
+
+    /** Exame prático em que o aluno foi aprovado, se já foi. */
+    val aprovado: Exame? get() = exames.firstOrNull { it.resultado == ResultadoExame.APROVADO }
 
     /** Pedidos à espera de resposta. */
     val pedidos: List<Marcacao>
@@ -69,6 +81,9 @@ class AlunoViewModel(private val container: AppContainer) : ViewModel() {
         val ocupados = (instrutorId?.let { container.marcacoesFirestore.ocupadosDoInstrutor(it) } ?: flowOf(emptySet()))
             .catch { e -> Log.w("Aluno", "Ocupação", e); emit(emptySet()) }
             .onStart { emit(emptySet()) }
+        val exames = (uid?.let { container.examesFirestore.doAluno(it) } ?: flowOf(emptyList()))
+            .catch { e -> Log.w("Aluno", "Exames", e); emit(emptyList()) }
+            .onStart { emit(emptyList()) }
 
         val principal = combine(aulas, container.definicoes) { lista, definicoes ->
             AlunoEstado(aluno, aCarregar = false, aulas = lista, prontidao = avaliarProntidao(lista, definicoes))
@@ -82,8 +97,8 @@ class AlunoViewModel(private val container: AppContainer) : ViewModel() {
                 emit(AlunoEstado(aluno, aCarregar = false, erro = texto))
             }
 
-        combine(principal, marcacoes, ocupados, mensagem) { base, m, o, texto ->
-            base.copy(marcacoes = m, ocupados = o, mensagem = texto)
+        combine(principal, marcacoes, ocupados, exames, mensagem) { base, m, o, e, texto ->
+            base.copy(marcacoes = m, ocupados = o, exames = e, mensagem = texto)
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AlunoEstado(aluno))
     }
 

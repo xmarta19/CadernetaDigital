@@ -3,11 +3,14 @@ package pt.cadernetadigital.app.ui.ficha
 import pt.cadernetadigital.app.model.Aula
 import pt.cadernetadigital.app.model.Competencias
 import pt.cadernetadigital.app.model.DefinicoesEscola
+import pt.cadernetadigital.app.model.Exame
 import pt.cadernetadigital.app.model.HorarioEscola
 import pt.cadernetadigital.app.model.Prontidao
+import pt.cadernetadigital.app.model.ResultadoExame
 import pt.cadernetadigital.app.model.Utilizador
 import pt.cadernetadigital.app.model.avaliarProntidao
 import pt.cadernetadigital.app.model.formatarMedia
+import pt.cadernetadigital.app.model.tentativa
 import java.time.Instant
 import java.time.YearMonth
 
@@ -64,20 +67,29 @@ fun frasePronto(p: Prontidao): String {
     return "$verbo ${partes.joinToString(" e ")} para o exame"
 }
 
-/** Ficha do aluno, numa página: se está pronto para exame, notas de todas as competências e registo das aulas. */
+/**
+ * Ficha do aluno, numa página: se está pronto para exame (ou se já foi aprovado), os exames práticos,
+ * as notas de todas as competências e o registo das aulas.
+ */
 fun conteudoFichaAluno(
     aluno: Utilizador,
     escola: String,
     aulas: List<Aula>,
     prontidao: Prontidao,
     agora: Long,
+    exames: List<Exame> = emptyList(),
 ): List<Bloco> = buildList {
     add(Bloco.Cabecalho("Ficha do aluno", dataLonga(agora), aluno.nome, escola))
 
-    val ordenadas = aulas.sortedBy { it.data }
-    val periodo = if (ordenadas.isEmpty()) "Ainda sem aulas"
-    else "Aulas de ${diaMes(ordenadas.first().data)} a ${diaMes(ordenadas.last().data)}"
-    add(Bloco.Destaque(frasePronto(prontidao), periodo))
+    val aprovado = exames.firstOrNull { it.resultado == ResultadoExame.APROVADO }
+    if (aprovado != null) {
+        add(Bloco.Destaque("Aprovado no exame prático", "${dataLonga(aprovado.inicio)}, à ${tentativa(aprovado, exames)}.ª tentativa"))
+    } else {
+        val ordenadas = aulas.sortedBy { it.data }
+        val periodo = if (ordenadas.isEmpty()) "Ainda sem aulas"
+        else "Aulas de ${diaMes(ordenadas.first().data)} a ${diaMes(ordenadas.last().data)}"
+        add(Bloco.Destaque(frasePronto(prontidao), periodo))
+    }
     add(
         Bloco.Numeros(
             listOf(
@@ -86,6 +98,21 @@ fun conteudoFichaAluno(
             ),
         ),
     )
+
+    if (exames.isNotEmpty()) {
+        add(Bloco.Seccao("Exame prático"))
+        exames.sortedBy { it.inicio }.forEach { e ->
+            val etiqueta = "${tentativa(e, exames)}.ª tentativa, ${dataLonga(e.inicio)}"
+            add(
+                when {
+                    e.resultado == ResultadoExame.APROVADO -> Bloco.Campo(etiqueta, "aprovado")
+                    e.resultado == ResultadoExame.REPROVADO -> Bloco.Campo(etiqueta, "", "reprovado")
+                    e.fim > agora -> Bloco.Campo(etiqueta, "marcado")
+                    else -> Bloco.Campo(etiqueta, "sem resultado")
+                },
+            )
+        }
+    }
 
     // Todas as competências, pela ordem da caderneta. As que faltam têm a média a laranja.
     add(Bloco.Seccao("Competências"))
@@ -184,6 +211,7 @@ fun conteudoFichaInstrutor(
     alunos: List<AlunoNaFicha>,
     definicoes: DefinicoesEscola,
     agora: Long,
+    exames: List<Exame> = emptyList(),
 ): List<Bloco> = buildList {
     val minhas = alunos.flatMap { it.aulas }.filter { it.instrutorId == instrutor.uid }
     val desde = minhas.minOfOrNull { it.data }?.let { data(it) }?.let { "desde ${MESES[it.monthValue - 1]} ${it.year}" }
@@ -209,6 +237,18 @@ fun conteudoFichaInstrutor(
         add(Bloco.Campo("Nota média no início", formatarMedia(r.notaInicio)))
         add(Bloco.Campo("Nota média agora", formatarMedia(r.notaAgora)))
         r.aulasAtePronto?.let { add(Bloco.Campo("Aulas até ficar pronto, em média", "$it")) }
+    }
+
+    // Só contam os exames em que o instrutor acompanhou o aluno e que já têm resultado.
+    val comResultado = exames.filter { it.instrutorId == instrutor.uid && it.resultado != null }
+    if (comResultado.isNotEmpty()) {
+        val aprovados = comResultado.filter { it.resultado == ResultadoExame.APROVADO }
+        add(Bloco.Seccao("Exames práticos"))
+        add(Bloco.Campo("Alunos aprovados", "${aprovados.size}"))
+        add(Bloco.Campo("Exames reprovados", "${comResultado.size - aprovados.size}"))
+        if (aprovados.isNotEmpty()) {
+            add(Bloco.Campo("Aprovados à primeira", "${aprovados.count { tentativa(it, exames) == 1 }} de ${aprovados.size}"))
+        }
     }
 
     if (r.maisEvoluem.isNotEmpty()) {

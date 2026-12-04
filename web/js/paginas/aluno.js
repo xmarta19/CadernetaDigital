@@ -70,7 +70,7 @@ export function paginaAluno(raiz, alunoId, estado) {
           ${marcacoes.length === 0 ? `<p class="nota">Sem marcações.</p>` : marcacoes.map((m) => `
             <p style="display: flex; justify-content: space-between; gap: 8px">
               <span>${esc(dataEHora(m.inicio))}</span>
-              <span class="chip ${m.estado === "PEDIDA" ? "aviso" : "principal"}">${m.estado === "PEDIDA" ? "Pedida" : "Marcada"}</span>
+              <span class="chip ${m.estado === "PEDIDA" ? "aviso" : "principal"}">${m.exameId ? "Exame" : m.estado === "PEDIDA" ? "Pedida" : "Marcada"}</span>
             </p>`).join("")}
         </section>
         <section class="cartao">

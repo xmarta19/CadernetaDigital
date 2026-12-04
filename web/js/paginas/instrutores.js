@@ -44,7 +44,7 @@ export function paginaInstrutores(raiz) {
           <div style="display: flex; flex-direction: column; gap: 6px">
             ${seus.map((a) => {
               const r = resumos.get(a.id);
-              const e = estadoDoAluno(r);
+              const e = estadoDoAluno(r, a.id);
               const nome = eAdmin() ? `<a href="#aluno/${esc(a.id)}">${esc(a.nome)}</a>` : esc(a.nome);
               return `<div style="display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border: 1px solid var(--contorno); border-radius: 12px">
                 <span>${nome}</span>

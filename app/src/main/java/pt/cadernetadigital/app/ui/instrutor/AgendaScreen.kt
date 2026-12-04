@@ -26,7 +26,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.produceState
 import kotlinx.coroutines.delay
 import kotlin.time.Duration.Companion.seconds
@@ -43,9 +43,11 @@ import pt.cadernetadigital.app.model.EstadoMarcacao
 import pt.cadernetadigital.app.model.HorarioEscola
 import pt.cadernetadigital.app.model.Marcacao
 import pt.cadernetadigital.app.model.grupoSeguido
+import pt.cadernetadigital.app.model.tentativa
 import pt.cadernetadigital.app.ui.componentes.FaixaDias
 import pt.cadernetadigital.app.ui.componentes.diaCurto
 import pt.cadernetadigital.app.ui.dataEHora
+import pt.cadernetadigital.app.ui.theme.Laranja
 import pt.cadernetadigital.app.ui.theme.LaranjaClaro
 import pt.cadernetadigital.app.ui.theme.LaranjaTexto
 import java.time.Instant
@@ -66,7 +68,7 @@ fun AgendaScreen(
     val hoje = LocalDate.now(HorarioEscola.ZONA)
     val horario = LocalDefinicoes.current.horario
     val dias = HorarioEscola.proximosDiasAbertos(hoje, 6, horario)
-    var diaEscolhido by rememberSaveable { mutableStateOf(dias.first().toEpochDay()) }
+    var diaEscolhido by rememberSaveable { mutableLongStateOf(dias.first().toEpochDay()) }
     // Se o dia guardado já passou (app aberta de um dia para o outro), volta a hoje.
     val dia = LocalDate.ofEpochDay(diaEscolhido).takeIf { it in dias } ?: dias.first()
     // Atualiza a hora a cada 30 segundos, para o botão "Registar aula" aparecer quando a aula começa.
@@ -79,7 +81,7 @@ fun AgendaScreen(
     val porInicio = estado.marcacoes.associateBy { it.inicio }
     // A próxima aula marcada ainda por registar (pode já ter começado há menos de 1 hora).
     val aSeguir = estado.marcacoes
-        .filter { it.estado == EstadoMarcacao.MARCADA && !estado.registada(it) && it.inicio + 3_600_000 > agora }
+        .filter { it.estado == EstadoMarcacao.MARCADA && it.exameId == null && !estado.registada(it) && it.inicio + 3_600_000 > agora }
         .minByOrNull { it.inicio }?.id
 
     Column(Modifier.fillMaxSize()) {
@@ -140,6 +142,10 @@ fun AgendaScreen(
                 val m = porInicio[inicio]
                 val textoHora = "%02d:00".format(hora)
                 when {
+                    m?.exameId != null -> {
+                        algum = true
+                        LinhaHora(textoHora) { CartaoExame(estado, m, aoAbrirFicha) }
+                    }
                     m != null -> {
                         algum = true
                         LinhaHora(textoHora) { CartaoMarcacao(estado, m, m.id == aSeguir, comecou = m.inicio <= agora, aoAbrirFicha, aoRegistar, aoAceitar, aoCancelar) }
@@ -227,6 +233,37 @@ private fun LinhaHora(hora: String, conteudo: @Composable () -> Unit) {
             modifier = Modifier.width(52.dp).padding(top = 14.dp),
         )
         Column(Modifier.weight(1f)) { conteudo() }
+    }
+}
+
+/** Bloco de um exame prático: só se vê. Quem o marca e cancela é a secretaria. */
+@Composable
+private fun CartaoExame(estado: InstrutorEstado, m: Marcacao, aoAbrirFicha: (String) -> Unit) {
+    val grupo = grupoSeguido(m, estado.marcacoes)
+    val continuacao = grupo.indexOfFirst { it.id == m.id } > 0
+    Surface(
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.5.dp, Laranja),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(role = Role.Button, onClickLabel = "Abrir ficha") { aoAbrirFicha(m.alunoId) },
+    ) {
+        Column(Modifier.padding(14.dp)) {
+            if (continuacao) {
+                Text("Exame prático (continua)", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            } else {
+                val hora = Instant.ofEpochMilli(m.inicio).atZone(HorarioEscola.ZONA).hour
+                val n = estado.exames.firstOrNull { it.id == m.exameId }?.let { tentativa(it, estado.exames) } ?: 1
+                Text("Exame prático", style = MaterialTheme.typography.labelLarge, color = LaranjaTexto)
+                Text(estado.nomeDoAluno(m.alunoId), style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "%02d:00 - %02d:00".format(hora, hora + grupo.size) + if (n > 1) ", $n.ª tentativa" else "",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
     }
 }
 

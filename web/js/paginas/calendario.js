@@ -2,6 +2,7 @@
 // Mostra os pedidos dos alunos e deixa marcar aulas nos blocos livres.
 import { dados, instrutores, alunos, nomeDe, gruposDePedidos, avisar, mensagemDeErro, desenhar, estaAtivo, definicoes } from "../app.js";
 import { marcar, aceitar, apagarMarcacao, grupoSeguido } from "../acoes.js";
+import { perguntarCancelar } from "./exames.js";
 import { esc, horasDoDia, horasDaSemana, inicioDoBloco, inicioDaSemana, maisDias, nomeDia, diaEMes, dataEHora, dataCurta } from "../util.js";
 
 const TODOS = "todos";
@@ -71,6 +72,7 @@ export function paginaCalendario(raiz, _parametro, estado) {
           <span><i style="background: var(--verde-claro); border: 1px solid #b9cfc0"></i>Marcada</span>
           <span><i style="background: var(--laranja-claro); border: 1px dashed var(--laranja-borda)"></i>Pedido por responder</span>
           <span><i style="background: var(--variante)"></i>Realizada</span>
+          <span><i style="background: #fff; border: 1.5px solid var(--laranja)"></i>Exame prático</span>
           <span><i style="background: #fff; border: 1px solid var(--contorno)"></i>Livre</span>
           <span><i style="background: #f4f5f3"></i>Já passou</span>
           ${todos ? "" : `<span><i class="fechado"></i>Fechado</span>`}
@@ -155,6 +157,8 @@ export function paginaCalendario(raiz, _parametro, estado) {
     }));
   raiz.querySelectorAll("[data-livre]").forEach((b) =>
     b.addEventListener("click", () => abrirNovaMarcacao(b.dataset.instrutor, Number(b.dataset.livre))));
+  raiz.querySelectorAll("[data-cancelar-exame]").forEach((b) =>
+    b.addEventListener("click", () => perguntarCancelar(b.dataset.cancelarExame)));
   raiz.querySelectorAll("[data-cancelar]").forEach((b) =>
     b.addEventListener("click", () => {
       const m = dados.marcacoes.find((x) => x.id === b.dataset.cancelar);
@@ -268,6 +272,7 @@ function bloco(dia, hora, agenda, agora, instrutorId) {
   if (m) {
     const nomeTexto = nomeDe(m.alunoId);
     const nome = esc(nomeTexto);
+    if (m.exameId) return blocoExame(m, inicio, agora, nome, apagado("marcada", nomeTexto) ? " apagado" : "");
     const tipo = m.estado === "REALIZADA" ? "realizada" : m.estado === "PEDIDA" ? "pedida" : "marcada";
     const extra = apagado(tipo, nomeTexto) ? " apagado" : "";
     // Aulas seguidas: a primeira diz quantas são, as outras dizem qual é.
@@ -281,6 +286,15 @@ function bloco(dia, hora, agenda, agora, instrutorId) {
   if (inicio <= agora) return `<div class="bloco passado"></div>`;
   const extra = apagado("livre", null) ? " apagado" : "";
   return `<button class="bloco${extra}" data-livre="${inicio}" data-instrutor="${esc(instrutorId)}" aria-label="Marcar ${esc(dataEHora(inicio))} com ${esc(nomeDe(instrutorId))}"></button>`;
+}
+
+/** Um bloco ocupado por um exame prático. O primeiro diz que é exame; antes da hora, clicar cancela o exame. */
+function blocoExame(m, inicio, agora, nome, extra) {
+  const exame = dados.exames.find((e) => e.id === m.exameId);
+  const primeiro = !exame || exame.inicio === m.inicio;
+  const texto = primeiro ? "Exame prático" : "Exame (continua)";
+  if (!exame || exame.inicio <= agora) return `<div class="bloco exame${extra}"><strong>${nome}</strong>${texto}</div>`;
+  return `<button class="bloco exame${extra}" data-cancelar-exame="${esc(exame.id)}" title="Clica para cancelar o exame"><strong>${nome}</strong>${texto}</button>`;
 }
 
 async function executar(acao, sucesso) {

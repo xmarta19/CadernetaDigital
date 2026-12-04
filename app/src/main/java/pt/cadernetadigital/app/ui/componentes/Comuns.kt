@@ -26,6 +26,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.Alignment
@@ -44,17 +45,18 @@ import pt.cadernetadigital.app.ui.theme.LaranjaClaro
 import pt.cadernetadigital.app.ui.theme.LaranjaTexto
 import pt.cadernetadigital.app.ui.theme.Contorno
 
-/** Cartão branco com contorno fino, como na preview. */
+/** Cartão branco com contorno fino, como na preview. Com [contorno], a borda fica dessa cor e mais grossa. */
 @Composable
 fun Cartao(
     modifier: Modifier = Modifier,
+    contorno: Color? = null,
     conteudo: @Composable ColumnScope.() -> Unit,
 ) {
     Surface(
         modifier = modifier,
         shape = MaterialTheme.shapes.large,
         color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, Contorno),
+        border = if (contorno != null) BorderStroke(1.5.dp, contorno) else BorderStroke(1.dp, Contorno),
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp), content = conteudo)
     }

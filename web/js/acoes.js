@@ -29,6 +29,49 @@ export async function marcar(alunoId, instrutorId, inicio, quantas = 1) {
   });
 }
 
+/**
+ * Marca um exame prático: o exame e os [blocos] da agenda do instrutor que ele ocupa, numa transação.
+ * Se algum bloco já estiver ocupado, não marca nada.
+ */
+export async function marcarExame(alunoId, instrutorId, inicio, blocos) {
+  const exameId = idMarcacao(instrutorId, inicio);
+  const inicios = Array.from({ length: blocos }, (_, k) => inicio + k * HORA_MS);
+  const agora = Date.now();
+  await runTransaction(db, async (t) => {
+    for (const i of inicios) {
+      if ((await t.get(doc(db, "ocupacao", idMarcacao(instrutorId, i)))).exists()) throw new Error("ocupado");
+    }
+    t.set(doc(db, "exames", exameId), {
+      alunoId, instrutorId, tipo: "pratico", inicio, blocos, criadoPor: dados.eu.uid, criadoEm: agora,
+    });
+    for (const i of inicios) {
+      const id = idMarcacao(instrutorId, i);
+      t.set(doc(db, "marcacoes", id), {
+        alunoId, instrutorId, inicio: i, duracaoMin: 60, estado: "MARCADA",
+        criadaPor: dados.eu.uid, criadoEm: agora, exameId,
+      });
+      t.set(doc(db, "ocupacao", id), { instrutorId, inicio: i });
+    }
+  });
+}
+
+/** Cancela um exame sem resultado e liberta os blocos que ocupava. */
+export function cancelarExame(exame) {
+  const b = writeBatch(db);
+  b.delete(doc(db, "exames", exame.id));
+  for (let k = 0; k < exame.blocos; k++) {
+    const id = idMarcacao(exame.instrutorId, exame.inicio + k * HORA_MS);
+    b.delete(doc(db, "marcacoes", id));
+    b.delete(doc(db, "ocupacao", id));
+  }
+  return b.commit();
+}
+
+/** Regista o resultado de um exame: "APROVADO" ou "REPROVADO". */
+export function registarResultado(exameId, resultado) {
+  return updateDoc(doc(db, "exames", exameId), { resultado, resultadoEm: Date.now(), resultadoPor: dados.eu.uid });
+}
+
 /** Aceita pedidos de um aluno (aulas seguidas são aceites juntas). */
 export function aceitar(ids) {
   const b = writeBatch(db);

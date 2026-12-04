@@ -24,6 +24,7 @@ import pt.cadernetadigital.app.data.local.MarcacaoEntity
 import pt.cadernetadigital.app.data.sync.SyncWorker
 import pt.cadernetadigital.app.model.Aula
 import pt.cadernetadigital.app.model.EstadoMarcacao
+import pt.cadernetadigital.app.model.Exame
 import pt.cadernetadigital.app.model.Marcacao
 import pt.cadernetadigital.app.model.Prontidao
 import pt.cadernetadigital.app.model.Utilizador
@@ -45,6 +46,8 @@ data class InstrutorEstado(
     val alunos: List<AlunoComAulas> = emptyList(),
     /** Marcações da agenda do instrutor (inclui pedidos dos alunos). */
     val marcacoes: List<Marcacao> = emptyList(),
+    /** Exames práticos dos alunos acompanhados pelo instrutor. Só com rede. */
+    val exames: List<Exame> = emptyList(),
     /** Aulas gravadas no telemóvel que ainda não chegaram ao Firestore. */
     val pendentes: Int = 0,
     /** Aviso quando não foi possível atualizar a partir do Firestore (mostra-se o que está no telemóvel). */
@@ -98,6 +101,7 @@ class InstrutorViewModel(private val container: AppContainer) : ViewModel() {
     private val instrutor = container.utilizadorAtual()
     private val aviso = MutableStateFlow<String?>(null)
     private val mensagem = MutableStateFlow<String?>(null)
+    private val exames = MutableStateFlow<List<Exame>>(emptyList())
 
     val estado: StateFlow<InstrutorEstado> = run {
         val uid = instrutor?.uid
@@ -108,9 +112,9 @@ class InstrutorViewModel(private val container: AppContainer) : ViewModel() {
             ::Dados,
         )
 
-        val dadosEDefinicoes = combine(dados, container.definicoes, ::Pair)
+        val dadosEDefinicoes = combine(dados, container.definicoes, exames, ::Triple)
         combine(dadosEDefinicoes, container.aulaDao.contarPendentes(), aviso, mensagem, container.modoGravacao) {
-                (d, definicoes), pendentes, textoAviso, textoMensagem, modo ->
+                (d, definicoes, listaExames), pendentes, textoAviso, textoMensagem, modo ->
             val porAluno = d.aulas.map { it.paraModelo() }.groupBy { it.alunoId }
             InstrutorEstado(
                 instrutor = instrutor,
@@ -120,6 +124,7 @@ class InstrutorViewModel(private val container: AppContainer) : ViewModel() {
                     AlunoComAulas(entidade.paraModelo(), doAluno, avaliarProntidao(doAluno, definicoes))
                 },
                 marcacoes = d.marcacoes.map { it.paraModelo() },
+                exames = listaExames,
                 pendentes = pendentes,
                 aviso = textoAviso,
                 mensagem = textoMensagem,
@@ -167,6 +172,13 @@ class InstrutorViewModel(private val container: AppContainer) : ViewModel() {
                 }
             } catch (e: Exception) {
                 falhou(e)
+            }
+        }
+        viewModelScope.launch {
+            try {
+                container.examesFirestore.doInstrutor(uid).collect { exames.value = it }
+            } catch (e: Exception) {
+                Log.w("Instrutor", "Exames", e)
             }
         }
     }

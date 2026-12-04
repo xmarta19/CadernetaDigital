@@ -21,6 +21,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -56,11 +58,11 @@ fun MarcarAulaScreen(
     val diaInicial = inicioInicial?.let { Instant.ofEpochMilli(it).atZone(HorarioEscola.ZONA).toLocalDate() } ?: dias.first()
 
     var alunoId by rememberSaveable { mutableStateOf(alunoInicial) }
-    var diaEscolhido by rememberSaveable { mutableStateOf(diaInicial.toEpochDay()) }
+    var diaEscolhido by rememberSaveable { mutableLongStateOf(diaInicial.toEpochDay()) }
     var inicio by rememberSaveable { mutableStateOf(inicioInicial) }
     // remember e não rememberSaveable: ao rodar o ecrã, a marcação em curso já não consegue desligar este estado.
     var aMarcar by remember { mutableStateOf(false) }
-    var quantas by rememberSaveable { mutableStateOf(1) }
+    var quantas by rememberSaveable { mutableIntStateOf(1) }
     val dia = LocalDate.ofEpochDay(diaEscolhido).takeIf { it in dias } ?: dias.first()
 
     val blocos = blocosParaMarcar(dia, horario, estado.ocupados, agora, quantas)

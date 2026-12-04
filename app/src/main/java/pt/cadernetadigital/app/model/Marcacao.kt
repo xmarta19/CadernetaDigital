@@ -15,6 +15,8 @@ data class Marcacao(
     val criadoEm: Long,
     val duracaoMin: Int = HorarioEscola.DURACAO_BLOCO_MIN,
     val lessonId: String? = null,
+    /** Bloco de um exame prático (`exames/{exameId}`). Não se regista nem se cancela na app. */
+    val exameId: String? = null,
 ) {
     val id: String get() = idMarcacao(instrutorId, inicio)
 
@@ -31,12 +33,12 @@ data class Marcacao(
 private const val BLOCO_MS = HorarioEscola.DURACAO_BLOCO_MIN * 60_000L
 
 /**
- * Aulas seguidas: as marcações do mesmo aluno, instrutor e estado em blocos encostados a [m],
+ * Aulas seguidas: as marcações do mesmo aluno, instrutor, estado e exame em blocos encostados a [m],
  * por ordem (a própria [m] incluída). Uma marcação sozinha devolve só ela (função pura, com testes).
  */
 fun grupoSeguido(m: Marcacao, todas: List<Marcacao>): List<Marcacao> {
     val porInicio = todas
-        .filter { it.alunoId == m.alunoId && it.instrutorId == m.instrutorId && it.estado == m.estado }
+        .filter { it.alunoId == m.alunoId && it.instrutorId == m.instrutorId && it.estado == m.estado && it.exameId == m.exameId }
         .associateBy { it.inicio }
     var primeiro = m.inicio
     while (porInicio.containsKey(primeiro - BLOCO_MS)) primeiro -= BLOCO_MS

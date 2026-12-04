@@ -201,6 +201,7 @@ button.bloco:hover { border-color: var(--verde); color: var(--verde); }
 .bloco.marcada { background: var(--verde-claro); color: var(--verde-escuro); border-color: #b9cfc0; }
 .bloco.pedida { background: var(--laranja-claro); color: var(--laranja-texto); border: 1px dashed var(--laranja-borda); }
 .bloco.realizada { background: var(--variante); color: var(--texto-corpo); }
+.bloco.exame { background: var(--superficie); color: var(--laranja-texto); border: 1.5px solid var(--laranja); }
 /* Já passou: cinzento claro e sem contorno, para não parecer livre */
 .bloco.passado { background: #f4f5f3; border: 1px solid #f4f5f3; }
 /* Livre: ao passar o rato mostra que se pode marcar */
@@ -217,6 +218,12 @@ button.bloco[data-livre]:hover::after, button.bloco[data-livre]:focus-visible::a
 
 
 /* Janela para criar marcações e convites */
+/* Exames */
+.linha-exame { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px 16px; padding: 12px 0; border-top: 1px solid var(--contorno); }
+.cartao > h2 + .linha-exame { border-top: 0; padding-top: 0; }
+.linha-exame .nota { display: block; margin-top: 2px; }
+.linha-exame .botoes { display: flex; gap: 8px; }
+
 dialog { border: 0; border-radius: var(--raio); padding: 24px; width: min(440px, 92vw); }
 dialog::backdrop { background: rgba(11, 15, 20, 0.4); }
 dialog form { display: flex; flex-direction: column; gap: 14px; }

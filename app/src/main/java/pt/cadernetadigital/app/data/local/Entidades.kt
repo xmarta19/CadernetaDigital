@@ -84,6 +84,7 @@ data class MarcacaoEntity(
     val inicio: Long,
     val estado: String,
     val lessonId: String?,
+    val exameId: String? = null,
 ) {
     fun paraModelo() = Marcacao(
         alunoId = alunoId,
@@ -93,10 +94,11 @@ data class MarcacaoEntity(
         criadaPor = "",
         criadoEm = 0L,
         lessonId = lessonId,
+        exameId = exameId,
     )
 
     companion object {
-        fun deModelo(m: Marcacao) = MarcacaoEntity(m.id, m.alunoId, m.instrutorId, m.inicio, m.estado.name, m.lessonId)
+        fun deModelo(m: Marcacao) = MarcacaoEntity(m.id, m.alunoId, m.instrutorId, m.inicio, m.estado.name, m.lessonId, m.exameId)
     }
 }
 

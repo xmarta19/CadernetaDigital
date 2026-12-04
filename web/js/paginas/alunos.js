@@ -38,9 +38,9 @@ export function paginaAlunos(raiz, _parametro, estado) {
             ${lista.map((a) => {
               const r = resumos.get(a.id);
               const proxima = dados.marcacoes
-                .filter((m) => m.alunoId === a.id && m.inicio > agora && m.estado === "MARCADA")
+                .filter((m) => m.alunoId === a.id && m.inicio > agora && m.estado === "MARCADA" && !m.exameId)
                 .sort((x, y) => x.inicio - y.inicio)[0];
-              const e = estaAtivo(a) ? estadoDoAluno(r) : { texto: "Sem acesso", tipo: "aviso" };
+              const e = estaAtivo(a) ? estadoDoAluno(r, a.id) : { texto: "Sem acesso", tipo: "aviso" };
               const nome = eAdmin() ? `<a href="#aluno/${esc(a.id)}">${esc(a.nome)}</a>` : `<strong>${esc(a.nome)}</strong>`;
               return `<tr class="${estaAtivo(a) ? "" : "desativado"}">
                 <td>${nome}</td>

@@ -23,6 +23,13 @@ class AulasSeguidasTest {
     }
 
     @Test
+    fun exameNaoSeJuntaComAulas() {
+        val todas = listOf(m(9 * hora), m(10 * hora).copy(exameId = "e"), m(11 * hora).copy(exameId = "e"))
+        assertEquals(1, grupoSeguido(todas[0], todas).size)
+        assertEquals(2, grupoSeguido(todas[2], todas).size)
+    }
+
+    @Test
     fun aulasSeguidasContamTodasParaOExame() {
         val dupla = Aula("x", "a", "i", 1, 120, mapOf(1 to 4), numeroAulas = 2)
         val simples = Aula("y", "a", "i", 2, 60, mapOf(1 to 4))

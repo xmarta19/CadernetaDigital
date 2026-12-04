@@ -11,6 +11,7 @@ import { paginaAluno } from "./paginas/aluno.js";
 import { paginaInstrutores } from "./paginas/instrutores.js";
 import { paginaConvites } from "./paginas/convites.js";
 import { paginaEscola } from "./paginas/escola.js";
+import { paginaExames } from "./paginas/exames.js";
 
 const raiz = document.getElementById("app");
 
@@ -25,6 +26,7 @@ export const dados = {
   resumos: [],
   estatisticas: [],
   convites: [],
+  exames: [], // exames práticos (o resultado fica no próprio exame)
   ativacoes: [], // códigos de ativação de quem entra com email e password
   definicoes: null, // documento escola/definicoes (null = ainda não foi guardado)
 };
@@ -52,6 +54,9 @@ export const gruposDePedidos = () => {
   }
   return grupos;
 };
+/** Exames que já começaram e ainda não têm resultado, do mais antigo para o mais recente. */
+export const examesPorRegistar = () =>
+  dados.exames.filter((e) => !e.resultado && e.inicio <= Date.now()).sort((a, b) => a.inicio - b.inicio);
 export const pedidosPorResponder = () =>
   dados.marcacoes.filter((m) => m.estado === "PEDIDA" && m.inicio > Date.now()).sort((a, b) => a.inicio - b.inicio);
 
@@ -193,6 +198,7 @@ function ouvirDados() {
   ouvir("resumos");
   ouvir("estatisticas");
   ouvir("convites");
+  ouvir("exames");
   ouvir("ativacoes");
   pararDeOuvir.push(
     onSnapshot(
@@ -212,6 +218,7 @@ const PAGINAS = {
   resumo: { titulo: "Resumo", pagina: paginaResumo },
   calendario: { titulo: "Calendário", pagina: paginaCalendario },
   alunos: { titulo: "Alunos", pagina: paginaAlunos },
+  exames: { titulo: "Exames", pagina: paginaExames },
   aluno: { titulo: "Alunos", pagina: paginaAluno, menu: "alunos" },
   instrutores: { titulo: "Instrutores", pagina: paginaInstrutores },
   convites: { titulo: "Convites", pagina: paginaConvites },
@@ -232,6 +239,7 @@ export function desenhar() {
   const { nome, parametro } = rotaAtual();
   const def = PAGINAS[nome];
   const pedidos = gruposDePedidos().length;
+  const porRegistar = examesPorRegistar().length;
   const link = (id, texto, extra = "") =>
     `<a href="#${id}" ${(def.menu ?? nome) === id ? 'aria-current="page"' : ""}>${texto}${extra}</a>`;
 
@@ -247,6 +255,7 @@ export function desenhar() {
           ${link("resumo", "Resumo")}
           ${link("calendario", "Calendário", pedidos ? `<span class="contador" aria-label="${pedidos} pedidos por responder">${pedidos}</span>` : "")}
           ${link("alunos", "Alunos")}
+          ${link("exames", "Exames", porRegistar ? `<span class="contador" aria-label="${porRegistar} resultados por registar">${porRegistar}</span>` : "")}
           ${link("instrutores", "Instrutores")}
           ${link("convites", "Convites")}
           ${eAdmin() ? link("escola", "Escola") : ""}

@@ -19,6 +19,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -46,11 +48,11 @@ fun PedirAulaScreen(
     val definicoes = LocalDefinicoes.current
     val horario = definicoes.horario
     val dias = HorarioEscola.proximosDiasAbertos(LocalDate.now(HorarioEscola.ZONA), 6, horario)
-    var diaEscolhido by rememberSaveable { mutableStateOf(dias.first().toEpochDay()) }
+    var diaEscolhido by rememberSaveable { mutableLongStateOf(dias.first().toEpochDay()) }
     var inicio by rememberSaveable { mutableStateOf<Long?>(null) }
     // remember e não rememberSaveable: ao rodar o ecrã, o pedido em curso já não consegue desligar este estado.
     var aEnviar by remember { mutableStateOf(false) }
-    var quantas by rememberSaveable { mutableStateOf(1) }
+    var quantas by rememberSaveable { mutableIntStateOf(1) }
     // Se o dia guardado já passou (ecrã aberto de um dia para o outro), volta ao primeiro.
     val dia = LocalDate.ofEpochDay(diaEscolhido).takeIf { it in dias } ?: dias.first()
 

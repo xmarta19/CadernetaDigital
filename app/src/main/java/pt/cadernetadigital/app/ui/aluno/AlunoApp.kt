@@ -119,7 +119,7 @@ fun AlunoApp(aoSair: () -> Unit) {
                     gerarFicha = { ctx ->
                         val aluno = checkNotNull(estado.aluno) { "Sem aluno" }
                         val blocos = conteudoFichaAluno(
-                            aluno, definicoes.nome, estado.aulas, estado.prontidao, System.currentTimeMillis(),
+                            aluno, definicoes.nome, estado.aulas, estado.prontidao, System.currentTimeMillis(), estado.exames,
                         )
                         FichaPdf.gerar(ctx, blocos, "ficha-aluno.pdf")
                     },

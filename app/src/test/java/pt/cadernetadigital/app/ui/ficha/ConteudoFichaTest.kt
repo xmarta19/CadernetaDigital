@@ -7,7 +7,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import pt.cadernetadigital.app.model.Aula
 import pt.cadernetadigital.app.model.DefinicoesEscola
+import pt.cadernetadigital.app.model.Exame
 import pt.cadernetadigital.app.model.Perfil
+import pt.cadernetadigital.app.model.ResultadoExame
 import pt.cadernetadigital.app.model.Utilizador
 import pt.cadernetadigital.app.model.avaliarProntidao
 
@@ -91,5 +93,35 @@ class ConteudoFichaTest {
         assertEquals(12, meses.size)
         assertEquals(2, meses.sumOf { it.second })
         assertEquals(1, meses.last().second)
+    }
+
+    private fun exame(id: String, diasAtras: Int, resultado: ResultadoExame?, alunoId: String = "a1") =
+        Exame(id, alunoId, "i1", agora - diasAtras * dia, 2, resultado)
+
+    @Test
+    fun fichaDoAlunoComExames() {
+        val exames = listOf(exame("e1", 20, ResultadoExame.REPROVADO), exame("e2", 5, ResultadoExame.APROVADO))
+        val blocos = conteudoFichaAluno(aluno, "", emptyList(), avaliarProntidao(emptyList()), agora, exames)
+        assertEquals("Aprovado no exame prático", (blocos[1] as Bloco.Destaque).titulo)
+        val campos = blocos.filterIsInstance<Bloco.Campo>()
+        assertTrue(campos.any { it.etiqueta.startsWith("1.ª tentativa") && it.fim == "reprovado" })
+        assertTrue(campos.any { it.etiqueta.startsWith("2.ª tentativa") && it.valor == "aprovado" })
+
+        val marcado = conteudoFichaAluno(aluno, "", emptyList(), avaliarProntidao(emptyList()), agora, listOf(exame("e3", -2, null)))
+        assertTrue(marcado.filterIsInstance<Bloco.Campo>().any { it.valor == "marcado" })
+    }
+
+    @Test
+    fun fichaDoInstrutorContaExames() {
+        val exames = listOf(
+            exame("e1", 30, ResultadoExame.REPROVADO),
+            exame("e2", 10, ResultadoExame.APROVADO),
+            exame("e3", 8, ResultadoExame.APROVADO, alunoId = "a2"),
+            exame("e4", -3, null, alunoId = "a3"),
+        )
+        val blocos = conteudoFichaInstrutor(instrutor, null, "", emptyList(), regras, agora, exames)
+        assertTrue(Bloco.Campo("Alunos aprovados", "2") in blocos)
+        assertTrue(Bloco.Campo("Exames reprovados", "1") in blocos)
+        assertTrue(Bloco.Campo("Aprovados à primeira", "1 de 2") in blocos)
     }
 }

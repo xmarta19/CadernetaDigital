@@ -2,7 +2,7 @@
 // A app e o painel leem estas definições do Firestore (escola/definicoes) e mudam logo.
 import { dados, definicoes, avisar, mensagemDeErro, desenhar } from "../app.js";
 import { guardarDefinicoes } from "../acoes.js";
-import { esc, blocosPorSemana } from "../util.js";
+import { esc } from "../util.js";
 
 const DIAS = [[1, "Segunda"], [2, "Terça"], [3, "Quarta"], [4, "Quinta"], [5, "Sexta"], [6, "Sábado"], [7, "Domingo"]];
 const hora = (h) => `${String(h).padStart(2, "0")}:00`;
@@ -64,7 +64,6 @@ export function paginaEscola(raiz, _parametro, estado) {
             }).join("")}
           </tbody>
         </table>
-        <p class="nota">${blocosPorSemana(f.horario)} blocos de 1 hora por semana, por instrutor.</p>
       </section>
 
       <section class="cartao">

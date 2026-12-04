@@ -107,6 +107,7 @@ class MarcacoesFirestore(private val db: FirebaseFirestore) {
             criadoEm = doc.getLong("criadoEm") ?: 0L,
             duracaoMin = doc.getLong("duracaoMin")?.toInt() ?: 60,
             lessonId = doc.getString("lessonId"),
+            exameId = doc.getString("exameId"),
         )
     }
 }

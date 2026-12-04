@@ -1,5 +1,5 @@
 // Resumo da escola: o que há para fazer, os números da semana e as médias por competência (sem notas individuais).
-import { dados, alunos, instrutores, gruposDePedidos, estaAtivo, definicoes } from "../app.js";
+import { dados, alunos, instrutores, gruposDePedidos, estaAtivo, definicoes, nomeDe, examesPorRegistar } from "../app.js";
 import { esc, inicioDaSemana, maisDias, dataCurta, formatarMedia, COMPETENCIAS, DIA_MS } from "../util.js";
 import { barrasCompetencias, mediasDasEstatisticas } from "./comum.js";
 
@@ -9,7 +9,7 @@ export function paginaResumo(raiz) {
   const resumos = new Map(dados.resumos.map((r) => [r.id, r]));
   const segunda = inicioDaSemana(new Date()).getTime();
   const domingo = maisDias(new Date(segunda), 7).getTime();
-  const daSemana = dados.marcacoes.filter((m) => m.inicio >= segunda && m.inicio < domingo);
+  const daSemana = dados.marcacoes.filter((m) => m.inicio >= segunda && m.inicio < domingo && !m.exameId);
   const prontos = listaAlunos.filter((a) => resumos.get(a.id)?.pronto);
   const pedidos = gruposDePedidos().map((g) => g[0]);
   const medias = mediasDasEstatisticas(dados.estatisticas);
@@ -21,7 +21,15 @@ export function paginaResumo(raiz) {
     tarefas.push(["#calendario", `Responder a ${pedidos.length} ${pedidos.length === 1 ? "pedido" : "pedidos"} de aula`,
       `O mais próximo é ${dataCurta(pedidos[0].inicio)}.`]);
   }
+  for (const e of examesPorRegistar()) {
+    tarefas.push(["#exames", `Registar o resultado do exame de ${nomeDe(e.alunoId)}`, `Foi a ${dataCurta(e.inicio)}.`]);
+  }
   for (const a of listaAlunos) {
+    const exames = dados.exames.filter((e) => e.alunoId === a.id);
+    if (exames.some((e) => e.resultado === "APROVADO")) continue;
+    if (resumos.get(a.id)?.pronto && !exames.some((e) => !e.resultado)) {
+      tarefas.push(["#exames", `Marcar exame a ${a.nome}`, "Está pronto para exame."]);
+    }
     const r = resumos.get(a.id);
     const temProxima = dados.marcacoes.some((m) => m.alunoId === a.id && m.inicio > agora && m.estado !== "REALIZADA");
     if (r && agora - r.ultimaAula > 14 * DIA_MS && !temProxima) {

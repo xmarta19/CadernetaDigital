@@ -1,6 +1,6 @@
 // Partes de página usadas em mais do que um sítio.
-import { esc, formatarMedia, COMPETENCIAS } from "../util.js";
-import { eAdmin, estaAtivo, avisar, mensagemDeErro, definicoes } from "../app.js";
+import { esc, formatarMedia, COMPETENCIAS, dataCurta } from "../util.js";
+import { dados, eAdmin, estaAtivo, avisar, mensagemDeErro, definicoes } from "../app.js";
 import { mudarAcesso } from "../acoes.js";
 
 /** Botão para desativar ou reativar o acesso de uma pessoa (a secretaria só mexe em alunos e instrutores). */
@@ -60,7 +60,11 @@ export function mediasDasEstatisticas(lista) {
 }
 
 /** Estado do aluno a partir do resumo (sem notas). */
-export function estadoDoAluno(resumo, diasParado = 14) {
+export function estadoDoAluno(resumo, alunoId, diasParado = 14) {
+  const exames = dados.exames.filter((e) => e.alunoId === alunoId);
+  if (exames.some((e) => e.resultado === "APROVADO")) return { texto: "Aprovado no exame", tipo: "forte" };
+  const marcado = exames.find((e) => !e.resultado);
+  if (marcado) return { texto: `Exame a ${dataCurta(marcado.inicio)}`, tipo: "principal" };
   if (!resumo) return { texto: "Sem aulas", tipo: "neutro" };
   if (resumo.pronto) return { texto: "Pronto para exame", tipo: "forte" };
   if (Date.now() - resumo.ultimaAula > diasParado * 86_400_000) return { texto: "Parado", tipo: "aviso" };

@@ -1,0 +1,37 @@
+package pt.cadernetadigital.app.data
+
+import com.google.firebase.firestore.DocumentSnapshot
+import com.google.firebase.firestore.FirebaseFirestore
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.callbackFlow
+import pt.cadernetadigital.app.model.Exame
+import pt.cadernetadigital.app.model.ResultadoExame
+
+/** Exames práticos no Firestore. Na app só se leem: quem marca e regista é a secretaria, no painel. */
+class ExamesFirestore(private val db: FirebaseFirestore) {
+
+    fun doAluno(alunoId: String): Flow<List<Exame>> = ouvir("alunoId", alunoId)
+
+    fun doInstrutor(instrutorId: String): Flow<List<Exame>> = ouvir("instrutorId", instrutorId)
+
+    private fun ouvir(campo: String, valor: String): Flow<List<Exame>> = callbackFlow {
+        val registo = db.collection("exames").whereEqualTo(campo, valor).addSnapshotListener { snap, erro ->
+            if (erro != null) {
+                close(erro)
+                return@addSnapshotListener
+            }
+            trySend(snap?.documents.orEmpty().mapNotNull(::paraExame).sortedBy { it.inicio })
+        }
+        awaitClose { registo.remove() }
+    }
+
+    private fun paraExame(doc: DocumentSnapshot): Exame? = Exame(
+        id = doc.id,
+        alunoId = doc.getString("alunoId") ?: return null,
+        instrutorId = doc.getString("instrutorId") ?: return null,
+        inicio = doc.getLong("inicio") ?: return null,
+        blocos = doc.getLong("blocos")?.toInt() ?: 1,
+        resultado = doc.getString("resultado")?.let { r -> ResultadoExame.entries.firstOrNull { it.name == r } },
+    )
+}
