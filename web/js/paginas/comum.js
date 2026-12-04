@@ -62,9 +62,12 @@ export function mediasDasEstatisticas(lista) {
 /** Estado do aluno a partir do resumo (sem notas). */
 export function estadoDoAluno(resumo, alunoId, diasParado = 14) {
   const exames = dados.exames.filter((e) => e.alunoId === alunoId);
-  if (exames.some((e) => e.resultado === "APROVADO")) return { texto: "Aprovado no exame", tipo: "forte" };
-  const marcado = exames.find((e) => !e.resultado);
+  const praticos = exames.filter((e) => e.tipo !== "codigo");
+  if (praticos.some((e) => e.resultado === "APROVADO")) return { texto: "Aprovado no exame", tipo: "forte" };
+  const marcado = praticos.find((e) => !e.resultado);
   if (marcado) return { texto: `Exame a ${dataCurta(marcado.inicio)}`, tipo: "principal" };
+  const codigo = exames.find((e) => e.tipo === "codigo" && !e.resultado);
+  if (codigo) return { texto: `Código a ${dataCurta(codigo.inicio)}`, tipo: "principal" };
   if (!resumo) return { texto: "Sem aulas", tipo: "neutro" };
   if (resumo.pronto) return { texto: "Pronto para exame", tipo: "forte" };
   if (Date.now() - resumo.ultimaAula > diasParado * 86_400_000) return { texto: "Parado", tipo: "aviso" };

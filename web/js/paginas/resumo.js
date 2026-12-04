@@ -1,5 +1,8 @@
 // Resumo da escola: o que há para fazer, os números da semana e as médias por competência (sem notas individuais).
-import { dados, alunos, instrutores, gruposDePedidos, estaAtivo, definicoes, nomeDe, examesPorRegistar } from "../app.js";
+import {
+  dados, alunos, instrutores, gruposDePedidos, estaAtivo, definicoes, nomeDe, examesPorRegistar, praticos, codigos, numTeoricas,
+  codigoAprovado,
+} from "../app.js";
 import { esc, inicioDaSemana, maisDias, dataCurta, formatarMedia, COMPETENCIAS, DIA_MS } from "../util.js";
 import { barrasCompetencias, mediasDasEstatisticas } from "./comum.js";
 
@@ -22,13 +25,30 @@ export function paginaResumo(raiz) {
       `O mais próximo é ${dataCurta(pedidos[0].inicio)}.`]);
   }
   for (const e of examesPorRegistar()) {
-    tarefas.push(["#exames", `Registar o resultado do exame de ${nomeDe(e.alunoId)}`, `Foi a ${dataCurta(e.inicio)}.`]);
+    const qual = e.tipo === "codigo" ? "código" : "exame";
+    tarefas.push(["#exames", `Registar o resultado do ${qual} de ${nomeDe(e.alunoId)}`, `Foi a ${dataCurta(e.inicio)}.`]);
   }
+  const minTeoricas = definicoes().minTeoricas;
+  const ultimo = (lista) => lista.reduce((u, e) => (!u || e.inicio > u.inicio ? e : u), null);
   for (const a of listaAlunos) {
-    const exames = dados.exames.filter((e) => e.alunoId === a.id);
+    const exames = praticos().filter((e) => e.alunoId === a.id);
     if (exames.some((e) => e.resultado === "APROVADO")) continue;
-    if (resumos.get(a.id)?.pronto && !exames.some((e) => !e.resultado)) {
-      tarefas.push(["#exames", `Marcar exame a ${a.nome}`, "Está pronto para exame."]);
+    if (!codigoAprovado(a.id)) {
+      const doAluno = codigos().filter((e) => e.alunoId === a.id);
+      const reprovado = ultimo(doAluno);
+      const marcado = doAluno.some((e) => !e.resultado);
+      if (!marcado && reprovado) {
+        tarefas.push(["#exames", `Marcar nova tentativa do código a ${a.nome}`, `Reprovou a ${dataCurta(reprovado.inicio)}.`]);
+      } else if (!marcado && numTeoricas(a.id) >= minTeoricas) {
+        tarefas.push(["#exames", `Marcar código a ${a.nome}`, `Já tem as ${minTeoricas} teóricas.`]);
+      }
+    } else if (!exames.some((e) => !e.resultado)) {
+      const reprovado = ultimo(exames);
+      if (reprovado) {
+        tarefas.push(["#exames", `Marcar nova tentativa do exame a ${a.nome}`, `Reprovou a ${dataCurta(reprovado.inicio)}.`]);
+      } else if (resumos.get(a.id)?.pronto) {
+        tarefas.push(["#exames", `Marcar exame a ${a.nome}`, "Está pronto para exame."]);
+      }
     }
     const r = resumos.get(a.id);
     const temProxima = dados.marcacoes.some((m) => m.alunoId === a.id && m.inicio > agora && m.estado !== "REALIZADA");
@@ -36,6 +56,25 @@ export function paginaResumo(raiz) {
       const dias = Math.floor((agora - r.ultimaAula) / DIA_MS);
       tarefas.push(["#calendario", `Marcar aula a ${a.nome}`, `Sem aulas há ${dias} dias e sem marcações futuras.`]);
     }
+  }
+  // Teóricas: as das últimas 2 semanas que acabaram há mais de 12 horas sem presenças (por instrutor)
+  // e a próxima semana vazia.
+  const semPresencas = new Map();
+  for (const t of dados.teoricas) {
+    const fim = t.inicio + t.blocos * 3_600_000;
+    if (fim <= agora - DIA_MS / 2 && fim > agora - 14 * DIA_MS && !t.presencas?.length) {
+      semPresencas.set(t.instrutorId, [...(semPresencas.get(t.instrutorId) ?? []), t]);
+    }
+  }
+  for (const [instrutorId, lista] of semPresencas) {
+    const n = lista.length;
+    const antiga = lista.reduce((x, t) => (t.inicio < x.inicio ? t : x));
+    tarefas.push(["#teoricas", `Pedir a ${nomeDe(instrutorId)} as presenças de ${n === 1 ? "1 teórica" : `${n} teóricas`}`,
+      n === 1 ? `Foi a ${dataCurta(antiga.inicio)}.` : `A mais antiga foi a ${dataCurta(antiga.inicio)}.`]);
+  }
+  const proxima = (t) => t.inicio >= domingo && t.inicio < domingo + 7 * DIA_MS;
+  if (dados.teoricas.length && !dados.teoricas.some(proxima)) {
+    tarefas.push(["#teoricas", "Marcar as teóricas da próxima semana", `Ainda não há nenhuma a partir de ${dataCurta(domingo)}.`]);
   }
   const mediaMinima = definicoes().mediaMinima;
   const fraca = COMPETENCIAS.filter((c) => medias[c.id] !== null && medias[c.id] < mediaMinima)

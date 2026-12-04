@@ -81,6 +81,15 @@ export function paginaEscola(raiz, _parametro, estado) {
                 `<option value="${n}" ${Number(f.maxSeguidas) === n ? "selected" : ""}>${t}</option>`).join("")}
             </select>
           </label>
+          <label class="campo">Teóricas para ir ao código
+            <input id="d-min-teoricas" type="number" min="1" max="100" step="1" value="${esc(f.minTeoricas)}">
+          </label>
+          <label class="campo">Teórica de 2 horas
+            <select id="d-teoricas-hora">
+              <option value="nao" ${f.teoricasPorHora ? "" : "selected"}>Conta 1 aula</option>
+              <option value="sim" ${f.teoricasPorHora ? "selected" : ""}>Conta 2 aulas</option>
+            </select>
+          </label>
         </div>
       </section>
 
@@ -97,6 +106,8 @@ export function paginaEscola(raiz, _parametro, estado) {
   raiz.querySelector("#d-media").addEventListener("input", (e) => { f.mediaMinima = e.target.value; editado(); });
   raiz.querySelector("#d-duracao").addEventListener("input", (e) => { f.duracaoAula = e.target.value; editado(); });
   raiz.querySelector("#d-seguidas").addEventListener("change", (e) => { f.maxSeguidas = e.target.value; editado(); });
+  raiz.querySelector("#d-min-teoricas").addEventListener("input", (e) => { f.minTeoricas = e.target.value; editado(); });
+  raiz.querySelector("#d-teoricas-hora").addEventListener("change", (e) => { f.teoricasPorHora = e.target.value === "sim"; editado(); });
   raiz.querySelectorAll("[data-aberto]").forEach((c) =>
     c.addEventListener("change", () => {
       const dia = c.dataset.aberto;
@@ -144,6 +155,8 @@ function copiar(d) {
     horario: Object.fromEntries(Object.entries(d.horario).map(([k, v]) => [k, [...v]])),
     duracaoAula: d.duracaoAula,
     maxSeguidas: d.maxSeguidas,
+    minTeoricas: d.minTeoricas,
+    teoricasPorHora: d.teoricasPorHora === true,
   };
 }
 
@@ -161,6 +174,7 @@ function validar(f) {
   const mediaMinima = Number(f.mediaMinima);
   const duracaoAula = Number(f.duracaoAula);
   const maxSeguidas = Number(f.maxSeguidas);
+  const minTeoricas = Number(f.minTeoricas);
   const horario = Object.fromEntries(Object.entries(f.horario).map(([k, v]) => [k, [Number(v[0]), Number(v[1])]]));
 
   const erro =
@@ -173,6 +187,9 @@ function validar(f) {
               : !Number.isInteger(duracaoAula) || duracaoAula < 30 || duracaoAula > 120 || duracaoAula % 5 !== 0
                 ? "Uma aula tem de durar entre 30 e 120 minutos, de 5 em 5."
                 : ![1, 2, 3].includes(maxSeguidas) ? "Escolhe quantas aulas seguidas se podem marcar."
-                  : null;
-  return { erro, valores: { nome, minAulas, minAvaliacoes, mediaMinima, horario, duracaoAula, maxSeguidas } };
+                  : !Number.isInteger(minTeoricas) || minTeoricas < 1 || minTeoricas > 100
+                    ? "As teóricas para ir ao código têm de ser um número inteiro entre 1 e 100."
+                    : null;
+  const teoricasPorHora = f.teoricasPorHora === true;
+  return { erro, valores: { nome, minAulas, minAvaliacoes, mediaMinima, horario, duracaoAula, maxSeguidas, minTeoricas, teoricasPorHora } };
 }

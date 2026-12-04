@@ -5,6 +5,7 @@ import android.widget.Toast
 import pt.cadernetadigital.app.ui.ficha.BotaoFicha
 import pt.cadernetadigital.app.ui.ficha.FichaPdf
 import pt.cadernetadigital.app.ui.ficha.conteudoFichaAluno
+import pt.cadernetadigital.app.model.contarTeoricas
 import java.io.File
 import pt.cadernetadigital.app.ui.theme.FormaBotao
 import androidx.compose.runtime.LaunchedEffect
@@ -120,6 +121,7 @@ fun AlunoApp(aoSair: () -> Unit) {
                         val aluno = checkNotNull(estado.aluno) { "Sem aluno" }
                         val blocos = conteudoFichaAluno(
                             aluno, definicoes.nome, estado.aulas, estado.prontidao, System.currentTimeMillis(), estado.exames,
+                            contarTeoricas(estado.minhasTeoricas, definicoes.teoricasPorHora), definicoes.minTeoricas,
                         )
                         FichaPdf.gerar(ctx, blocos, "ficha-aluno.pdf")
                     },

@@ -138,7 +138,6 @@ object FichaPdf {
                         escrever(b.valor + b.fim, cinza, x = MARGEM + 12f, largura = larguraUtil - 12f)
                     }
                 }
-                is Bloco.Texto -> escrever(b.texto, if (b.secundario) cinza else texto)
                 is Bloco.Barras -> {
                     val alturaMax = 48f
                     val alto = alturaMax + altura(pequeno) * 2 + 4f

@@ -29,6 +29,8 @@ export const DEFINICOES_PADRAO = Object.freeze({
   mediaMinima: 4,
   horario: { 1: [9, 19], 2: [9, 19], 3: [9, 19], 4: [9, 19], 5: [9, 19], 6: [9, 13] },
   duracaoAula: 60, // minutos de uma aula
+  minTeoricas: 28, // aulas teóricas para ir ao exame de código
+  teoricasPorHora: false, // uma teórica de 2 horas conta como 1 aula (false) ou 2 (true)
   maxSeguidas: 3, // até 3 aulas seguidas, que contam como 3 aulas
 });
 
@@ -105,6 +107,17 @@ export function inicioDaSemana(data) {
   return d;
 }
 
+/** Data de um campo de data (AAAA-MM-DD) na hora local. */
+export function lerDia(valor) {
+  const [a, m, d] = valor.split("-").map(Number);
+  return new Date(a, m - 1, d);
+}
+
+/** Date -> "AAAA-MM-DD", para os campos de data. */
+export function dataIso(d) {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
 export function maisDias(data, n) {
   const d = new Date(data);
   d.setDate(d.getDate() + n);
@@ -146,6 +159,9 @@ export function iniciais(nome) {
 }
 
 export const DIA_MS = 86_400_000;
+
+/** No exame de código (30 perguntas), passa quem tem até 3 respostas erradas. */
+export const MAX_ERRADAS = 3;
 
 /**
  * Aulas seguidas: as marcações do mesmo aluno, instrutor e estado em blocos encostados a [m],

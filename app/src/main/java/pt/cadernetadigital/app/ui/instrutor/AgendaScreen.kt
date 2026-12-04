@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -42,6 +44,7 @@ import pt.cadernetadigital.app.R
 import pt.cadernetadigital.app.model.EstadoMarcacao
 import pt.cadernetadigital.app.model.HorarioEscola
 import pt.cadernetadigital.app.model.Marcacao
+import pt.cadernetadigital.app.model.Teorica
 import pt.cadernetadigital.app.model.grupoSeguido
 import pt.cadernetadigital.app.model.tentativa
 import pt.cadernetadigital.app.ui.componentes.FaixaDias
@@ -64,6 +67,7 @@ fun AgendaScreen(
     aoRegistar: (Marcacao) -> Unit,
     aoAceitar: (Marcacao) -> Unit,
     aoCancelar: (Marcacao) -> Unit,
+    aoAbrirTeorica: (String) -> Unit,
 ) {
     val hoje = LocalDate.now(HorarioEscola.ZONA)
     val horario = LocalDefinicoes.current.horario
@@ -135,13 +139,23 @@ fun AgendaScreen(
                     aoCancelar = aoCancelar,
                 )
             }
-            val horas = HorarioEscola.horasDoDia(dia, horario)
+            // As horas ocupadas aparecem sempre, mesmo fora do horário (ex.: horário mudado depois de marcar).
+            val ocupadas = (porInicio.keys + estado.teoricas.flatMap { it.blocosOcupados })
+                .map { Instant.ofEpochMilli(it).atZone(HorarioEscola.ZONA) }
+                .filter { it.toLocalDate() == dia }
+                .map { it.hour }
+            val horas = (HorarioEscola.horasDoDia(dia, horario) + ocupadas).distinct().sorted()
             var algum = false
             horas.forEach { hora ->
                 val inicio = HorarioEscola.inicioDoBloco(dia, hora)
                 val m = porInicio[inicio]
+                val teorica = estado.teoricaNoBloco(inicio)
                 val textoHora = "%02d:00".format(hora)
                 when {
+                    teorica != null -> {
+                        algum = true
+                        LinhaHora(textoHora) { CartaoTeorica(teorica, continuacao = teorica.inicio != inicio, aoAbrirTeorica) }
+                    }
                     m?.exameId != null -> {
                         algum = true
                         LinhaHora(textoHora) { CartaoExame(estado, m, aoAbrirFicha) }
@@ -230,9 +244,41 @@ private fun LinhaHora(hora: String, conteudo: @Composable () -> Unit) {
             hora,
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.width(52.dp).padding(top = 14.dp),
+            maxLines = 1,
+            // Com letra grande a hora cresce: largura mínima e um espaço até ao cartão.
+            modifier = Modifier.widthIn(min = 52.dp).padding(top = 14.dp, end = 8.dp),
         )
         Column(Modifier.weight(1f)) { conteudo() }
+    }
+}
+
+/** Aula teórica: tema e presenças. Ao tocar abre as presenças e o sumário. */
+@Composable
+private fun CartaoTeorica(t: Teorica, continuacao: Boolean, aoAbrir: (String) -> Unit) {
+    Surface(
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(role = Role.Button, onClickLabel = "Abrir presenças") { aoAbrir(t.id) },
+    ) {
+        Column(Modifier.padding(14.dp)) {
+            if (continuacao) {
+                Text("Aula teórica (continua)", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            } else {
+                val hora = Instant.ofEpochMilli(t.inicio).atZone(HorarioEscola.ZONA).hour
+                val n = t.presencas.size
+                Text("Aula teórica", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                // O tema inteiro vê-se ao abrir a aula.
+                Text(t.tema, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(
+                    "%02d:00 - %02d:00, ".format(hora, (hora + t.blocos) % 24) + if (n == 1) "1 presença" else "$n presenças",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
     }
 }
 

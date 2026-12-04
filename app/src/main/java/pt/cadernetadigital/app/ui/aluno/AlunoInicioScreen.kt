@@ -34,6 +34,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import pt.cadernetadigital.app.R
 import pt.cadernetadigital.app.model.Competencias
+import pt.cadernetadigital.app.model.TipoExame
 import pt.cadernetadigital.app.model.tentativa
 import pt.cadernetadigital.app.ui.componentes.Avatar
 import pt.cadernetadigital.app.ui.componentes.CaixaErro
@@ -113,7 +114,7 @@ fun AlunoInicioScreen(
                         }
                     }
 
-                    estado.exameMarcado?.takeIf { it.fim > System.currentTimeMillis() }?.let { exame ->
+                    estado.exameMarcado?.let { exame ->
                         Surface(
                             color = MaterialTheme.colorScheme.surface,
                             border = BorderStroke(1.5.dp, Laranja),
@@ -124,13 +125,20 @@ fun AlunoInicioScreen(
                         ) {
                             Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 val n = tentativa(exame, estado.exames)
-                                Text("Exame prático", style = MaterialTheme.typography.labelLarge, color = LaranjaTexto)
-                                Text(dataEHora(exame.inicio), style = MaterialTheme.typography.headlineSmall)
+                                val codigo = exame.tipo == TipoExame.CODIGO
                                 Text(
-                                    (if (exame.blocos == 1) "1 hora" else "${exame.blocos} horas") + if (n > 1) ", $n.ª tentativa" else "",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    if (codigo) "Exame de código" else "Exame prático",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = LaranjaTexto,
                                 )
+                                Text(dataEHora(exame.inicio), style = MaterialTheme.typography.headlineSmall)
+                                val detalhe = listOfNotNull(
+                                    if (codigo) null else if (exame.blocos == 1) "1 hora" else "${exame.blocos} horas",
+                                    if (n > 1) "$n.ª tentativa" else null,
+                                ).joinToString(", ")
+                                if (detalhe.isNotEmpty()) {
+                                    Text(detalhe, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
                             }
                         }
                     }

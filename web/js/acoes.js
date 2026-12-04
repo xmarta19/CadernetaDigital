@@ -1,6 +1,7 @@
 // Escritas no Firestore feitas pelo painel. As regras do Firestore validam tudo de novo no servidor.
 import { db, doc, runTransaction, updateDoc, writeBatch, setDoc, deleteDoc } from "./firebase.js";
 import { dados } from "./app.js";
+import { MAX_ERRADAS } from "./util.js";
 export { grupoSeguido } from "./util.js";
 
 const idMarcacao = (instrutorId, inicio) => `${instrutorId}_${inicio}`;
@@ -67,6 +68,56 @@ export function cancelarExame(exame) {
   return b.commit();
 }
 
+/** Marca um exame de código. Não ocupa a agenda de nenhum instrutor. */
+export function marcarExameCodigo(alunoId, inicio) {
+  return setDoc(doc(db, "exames", `codigo_${alunoId}_${inicio}`), {
+    alunoId, tipo: "codigo", inicio, criadoPor: dados.eu.uid, criadoEm: Date.now(),
+  });
+}
+
+/** Cancela um exame de código sem resultado. */
+export function cancelarExameCodigo(exame) {
+  return deleteDoc(doc(db, "exames", exame.id));
+}
+
+/** Regista as respostas erradas do código. O resultado sai daí (as regras confirmam). */
+export function registarCodigo(exameId, erradas) {
+  return updateDoc(doc(db, "exames", exameId), {
+    erradas, resultado: erradas <= MAX_ERRADAS ? "APROVADO" : "REPROVADO", resultadoEm: Date.now(), resultadoPor: dados.eu.uid,
+  });
+}
+
+/**
+ * Marca uma aula teórica: a teórica e os [blocos] da agenda do instrutor que ela ocupa, numa transação.
+ * Se algum bloco já estiver ocupado, lança "ocupado" e não marca nada.
+ */
+export async function marcarTeorica(instrutorId, inicio, blocos, tema) {
+  const teoricaId = idMarcacao(instrutorId, inicio);
+  const inicios = Array.from({ length: blocos }, (_, k) => inicio + k * HORA_MS);
+  await runTransaction(db, async (t) => {
+    for (const i of inicios) {
+      if ((await t.get(doc(db, "ocupacao", idMarcacao(instrutorId, i)))).exists()) throw new Error("ocupado");
+    }
+    t.set(doc(db, "teoricas", teoricaId), {
+      instrutorId, inicio, blocos, tema, presencas: [], criadoPor: dados.eu.uid, criadoEm: Date.now(),
+    });
+    for (const i of inicios) t.set(doc(db, "ocupacao", idMarcacao(instrutorId, i)), { instrutorId, inicio: i, teoricaId });
+  });
+}
+
+/** Cancela uma teórica sem presenças e liberta os blocos. */
+export function cancelarTeorica(teorica) {
+  const b = writeBatch(db);
+  b.delete(doc(db, "teoricas", teorica.id));
+  for (let k = 0; k < teorica.blocos; k++) b.delete(doc(db, "ocupacao", idMarcacao(teorica.instrutorId, teorica.inicio + k * HORA_MS)));
+  return b.commit();
+}
+
+/** Muda o tema de uma teórica. */
+export function mudarTema(teoricaId, tema) {
+  return updateDoc(doc(db, "teoricas", teoricaId), { tema });
+}
+
 /** Regista o resultado de um exame: "APROVADO" ou "REPROVADO". */
 export function registarResultado(exameId, resultado) {
   return updateDoc(doc(db, "exames", exameId), { resultado, resultadoEm: Date.now(), resultadoPor: dados.eu.uid });
@@ -97,7 +148,25 @@ export function guardarDefinicoes(d) {
 
 /** Desativa (false) ou reativa (true) o acesso de uma pessoa. Os dados dela ficam guardados. */
 export function mudarAcesso(uid, ativo) {
-  return updateDoc(doc(db, "users", uid), { ativo });
+  const u = dados.users.find((x) => x.id === uid);
+  const b = writeBatch(db);
+  b.update(doc(db, "users", uid), { ativo });
+  if (u?.role === "aluno") b.set(doc(db, "nomes", uid), { nome: u.nome, ativo });
+  return b.commit();
+}
+
+/** Cria ou corrige nomes/{uid} dos alunos que não estão iguais ao perfil. */
+export async function sincronizarNomes(alunos) {
+  const atuais = new Map(dados.nomes.map((n) => [n.id, n]));
+  const mudar = alunos.filter((a) => {
+    const n = atuais.get(a.id);
+    return !n || n.nome !== a.nome || (n.ativo ?? true) !== (a.ativo !== false);
+  });
+  for (let i = 0; i < mudar.length; i += 400) {
+    const b = writeBatch(db);
+    for (const a of mudar.slice(i, i + 400)) b.set(doc(db, "nomes", a.id), { nome: a.nome, ativo: a.ativo !== false });
+    await b.commit();
+  }
 }
 
 /** Cria um convite. O ID do documento é o email em minúsculas. */

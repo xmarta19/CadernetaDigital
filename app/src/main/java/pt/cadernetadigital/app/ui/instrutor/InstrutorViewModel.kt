@@ -10,8 +10,10 @@ import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -23,10 +25,13 @@ import pt.cadernetadigital.app.data.local.AulaEntity
 import pt.cadernetadigital.app.data.local.MarcacaoEntity
 import pt.cadernetadigital.app.data.sync.SyncWorker
 import pt.cadernetadigital.app.model.Aula
+import pt.cadernetadigital.app.model.DefinicoesEscola
 import pt.cadernetadigital.app.model.EstadoMarcacao
 import pt.cadernetadigital.app.model.Exame
+import pt.cadernetadigital.app.model.NomeAluno
 import pt.cadernetadigital.app.model.Marcacao
 import pt.cadernetadigital.app.model.Prontidao
+import pt.cadernetadigital.app.model.Teorica
 import pt.cadernetadigital.app.model.Utilizador
 import pt.cadernetadigital.app.model.avaliarProntidao
 import pt.cadernetadigital.app.model.blocosSeguidos
@@ -48,6 +53,10 @@ data class InstrutorEstado(
     val marcacoes: List<Marcacao> = emptyList(),
     /** Exames práticos dos alunos acompanhados pelo instrutor. Só com rede. */
     val exames: List<Exame> = emptyList(),
+    /** Aulas teóricas dadas pelo instrutor. Só com rede. */
+    val teoricas: List<Teorica> = emptyList(),
+    /** Todos os alunos da escola (só o nome), para as presenças nas teóricas. */
+    val nomes: List<NomeAluno> = emptyList(),
     /** Aulas gravadas no telemóvel que ainda não chegaram ao Firestore. */
     val pendentes: Int = 0,
     /** Aviso quando não foi possível atualizar a partir do Firestore (mostra-se o que está no telemóvel). */
@@ -73,8 +82,11 @@ data class InstrutorEstado(
             }
         }
 
-    /** Blocos ocupados na agenda (marcados, pedidos ou já realizados). */
-    val ocupados: Set<Long> get() = marcacoes.map { it.inicio }.toSet()
+    /** Blocos ocupados na agenda (marcados, pedidos, já realizados ou teóricas). */
+    val ocupados: Set<Long> get() = marcacoes.map { it.inicio }.toSet() + teoricas.flatMap { it.blocosOcupados }
+
+    /** Teórica que ocupa o bloco que começa em [inicio], se houver. */
+    fun teoricaNoBloco(inicio: Long): Teorica? = teoricas.firstOrNull { inicio in it.blocosOcupados }
 
     /**
      * Uma marcação conta como registada se já está REALIZADA ou se há uma aula (mesmo pendente) com ela.
@@ -90,6 +102,14 @@ data class InstrutorEstado(
 
 private data class Dados(val alunos: List<AlunoEntity>, val aulas: List<AulaEntity>, val marcacoes: List<MarcacaoEntity>)
 
+private data class Extras(
+    val dados: Dados,
+    val definicoes: DefinicoesEscola,
+    val exames: List<Exame>,
+    val teoricas: List<Teorica>,
+    val nomes: List<NomeAluno>,
+)
+
 /**
  * Dados partilhados pelos ecrãs do instrutor.
  *
@@ -102,6 +122,8 @@ class InstrutorViewModel(private val container: AppContainer) : ViewModel() {
     private val aviso = MutableStateFlow<String?>(null)
     private val mensagem = MutableStateFlow<String?>(null)
     private val exames = MutableStateFlow<List<Exame>>(emptyList())
+    private val teoricas = MutableStateFlow<List<Teorica>>(emptyList())
+    private val nomes = MutableStateFlow<List<NomeAluno>>(emptyList())
 
     val estado: StateFlow<InstrutorEstado> = run {
         val uid = instrutor?.uid
@@ -112,9 +134,11 @@ class InstrutorViewModel(private val container: AppContainer) : ViewModel() {
             ::Dados,
         )
 
-        val dadosEDefinicoes = combine(dados, container.definicoes, exames, ::Triple)
+        val dadosEDefinicoes = combine(dados, container.definicoes, exames, teoricas, nomes) { d, def, e, t, n ->
+            Extras(d, def, e, t, n)
+        }
         combine(dadosEDefinicoes, container.aulaDao.contarPendentes(), aviso, mensagem, container.modoGravacao) {
-                (d, definicoes, listaExames), pendentes, textoAviso, textoMensagem, modo ->
+                (d, definicoes, listaExames, listaTeoricas, listaNomes), pendentes, textoAviso, textoMensagem, modo ->
             val porAluno = d.aulas.map { it.paraModelo() }.groupBy { it.alunoId }
             InstrutorEstado(
                 instrutor = instrutor,
@@ -125,6 +149,8 @@ class InstrutorViewModel(private val container: AppContainer) : ViewModel() {
                 },
                 marcacoes = d.marcacoes.map { it.paraModelo() },
                 exames = listaExames,
+                teoricas = listaTeoricas,
+                nomes = listaNomes,
                 pendentes = pendentes,
                 aviso = textoAviso,
                 mensagem = textoMensagem,
@@ -176,9 +202,29 @@ class InstrutorViewModel(private val container: AppContainer) : ViewModel() {
         }
         viewModelScope.launch {
             try {
-                container.examesFirestore.doInstrutor(uid).collect { exames.value = it }
+                // Os práticos que acompanha e os códigos de toda a escola. Se os códigos falharem, ficam os práticos.
+                val daEscola = container.examesFirestore.codigos()
+                    .onStart { emit(emptyList()) }
+                    .catch { e -> Log.w("Instrutor", "Códigos", e); emit(emptyList()) }
+                combine(container.examesFirestore.doInstrutor(uid), daEscola) { meus, codigos ->
+                    (meus + codigos).distinctBy { it.id }.sortedBy { it.inicio }
+                }.collect { exames.value = it }
             } catch (e: Exception) {
                 Log.w("Instrutor", "Exames", e)
+            }
+        }
+        viewModelScope.launch {
+            try {
+                container.teoricasFirestore.doInstrutor(uid).collect { teoricas.value = it }
+            } catch (e: Exception) {
+                Log.w("Instrutor", "Teóricas", e)
+            }
+        }
+        viewModelScope.launch {
+            try {
+                container.teoricasFirestore.nomesDosAlunos().collect { nomes.value = it }
+            } catch (e: Exception) {
+                Log.w("Instrutor", "Nomes", e)
             }
         }
     }
@@ -220,9 +266,28 @@ class InstrutorViewModel(private val container: AppContainer) : ViewModel() {
         if (m.estado == EstadoMarcacao.PEDIDA) "Pedido recusado" else "Marcação cancelada",
     ) { container.marcacoesFirestore.apagar(grupoSeguido(m, estado.value.marcacoes).map { it.id }) }
 
-    private fun acaoComRede(sucesso: String, depois: (Boolean) -> Unit = {}, acao: suspend () -> Unit) {
+    /** Guarda as mudanças nas presenças e o sumário de uma teórica. [total] é só para a mensagem. */
+    fun guardarTeorica(
+        id: String,
+        adicionar: List<String>,
+        remover: List<String>,
+        total: Int,
+        sumario: String,
+        depois: (Boolean) -> Unit,
+    ) = acaoComRede(
+        if (total == 1) "1 presença guardada" else "$total presenças guardadas",
+        depois,
+        semRede = "Sem internet. As presenças precisam de rede.",
+    ) { container.teoricasFirestore.guardar(id, adicionar, remover, sumario) }
+
+    private fun acaoComRede(
+        sucesso: String,
+        depois: (Boolean) -> Unit = {},
+        semRede: String = "Sem internet. As marcações precisam de rede.",
+        acao: suspend () -> Unit,
+    ) {
         if (!container.rede.temInternet()) {
-            mensagem.value = "Sem internet. As marcações precisam de rede."
+            mensagem.value = semRede
             depois(false)
             return
         }

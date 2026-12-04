@@ -73,6 +73,7 @@ export function paginaCalendario(raiz, _parametro, estado) {
           <span><i style="background: var(--laranja-claro); border: 1px dashed var(--laranja-borda)"></i>Pedido por responder</span>
           <span><i style="background: var(--variante)"></i>Realizada</span>
           <span><i style="background: #fff; border: 1.5px solid var(--laranja)"></i>Exame prático</span>
+          <span><i style="background: #fff; border: 1.5px solid var(--verde)"></i>Aula teórica</span>
           <span><i style="background: #fff; border: 1px solid var(--contorno)"></i>Livre</span>
           <span><i style="background: #f4f5f3"></i>Já passou</span>
           ${todos ? "" : `<span><i class="fechado"></i>Fechado</span>`}
@@ -175,6 +176,28 @@ function agendaDe(instrutorId) {
   return new Map(dados.marcacoes.filter((m) => m.instrutorId === instrutorId).map((m) => [m.inicio, m]));
 }
 
+/** Teórica do instrutor que ocupa o bloco que começa em [inicio], se houver. */
+function teoricaNoBloco(instrutorId, inicio) {
+  return dados.teoricas.find((t) => t.instrutorId === instrutorId && inicio >= t.inicio && inicio < t.inicio + t.blocos * 3_600_000);
+}
+
+/**
+ * Horas com aulas ou teóricas destes instrutores nestes dias. Juntam-se às horas do horário,
+ * para nada marcado desaparecer se o horário mudar depois.
+ */
+function horasOcupadas(dias, instrutorIds) {
+  const ids = new Set(instrutorIds);
+  const dentro = (inicio) => dias.some((d) => new Date(inicio).toDateString() === d.toDateString());
+  const inicios = [
+    ...dados.marcacoes.filter((m) => ids.has(m.instrutorId)).map((m) => m.inicio),
+    ...dados.teoricas.filter((t) => ids.has(t.instrutorId))
+      .flatMap((t) => Array.from({ length: t.blocos }, (_, k) => t.inicio + k * 3_600_000)),
+  ];
+  return inicios.filter(dentro).map((i) => new Date(i).getHours());
+}
+
+const juntarHoras = (a, b) => [...new Set([...a, ...b])].sort((x, y) => x - y);
+
 /** Uma semana de um instrutor: uma coluna por dia aberto. */
 function grelhaSemana(dias, instrutorId, horario, agora) {
   const agenda = agendaDe(instrutorId);
@@ -183,7 +206,7 @@ function grelhaSemana(dias, instrutorId, horario, agora) {
       <div class="semana" style="grid-template-columns: 56px repeat(${dias.length}, minmax(0, 1fr))">
         <span></span>
         ${dias.map((d) => `<div class="dia"><span>${nomeDia(d)}</span><strong>${d.getDate()}</strong></div>`).join("")}
-        ${horasDaSemana(horario).map((h) => `
+        ${juntarHoras(horasDaSemana(horario), horasOcupadas(dias, [instrutorId])).map((h) => `
           <span class="hora">${String(h).padStart(2, "0")}:00</span>
           ${dias.map((d) => bloco(d, h, agenda, agora, instrutorId)).join("")}
         `).join("")}
@@ -193,7 +216,7 @@ function grelhaSemana(dias, instrutorId, horario, agora) {
 
 /** Um dia com todos os instrutores: uma coluna por instrutor. */
 function grelhaDia(dia, lista, horario, agora) {
-  const horas = horasDoDia(dia, horario);
+  const horas = juntarHoras(horasDoDia(dia, horario), horasOcupadas([dia], lista.map((i) => i.id)));
   if (horas.length === 0) return `<p class="nota">A escola está fechada neste dia.</p>`;
   const agendas = new Map(lista.map((i) => [i.id, agendaDe(i.id)]));
   return `
@@ -266,9 +289,18 @@ function apagado(tipo, nome) {
 }
 
 function bloco(dia, hora, agenda, agora, instrutorId) {
-  if (!horasDoDia(dia, definicoes().horario).includes(hora)) return `<div class="bloco fechado" title="Fechado" aria-label="Fechado"></div>`;
   const inicio = inicioDoBloco(dia, hora);
+  // O que já está marcado mostra-se sempre, mesmo numa hora que deixou de estar no horário.
+  const t = teoricaNoBloco(instrutorId, inicio);
   const m = agenda.get(inicio);
+  if (!t && !m && !horasDoDia(dia, definicoes().horario).includes(hora)) {
+    return `<div class="bloco fechado" title="Fechado" aria-label="Fechado"></div>`;
+  }
+  if (t) {
+    const extra = apagado("marcada", null) ? " apagado" : "";
+    const texto = t.inicio === inicio ? esc(t.tema) : "Continua";
+    return `<a class="bloco teorica${extra}" href="#teoricas" title="${esc(t.tema)}"><strong>Aula teórica</strong><span class="tema">${texto}</span></a>`;
+  }
   if (m) {
     const nomeTexto = nomeDe(m.alunoId);
     const nome = esc(nomeTexto);

@@ -19,6 +19,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.Tab
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
@@ -31,7 +33,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import pt.cadernetadigital.app.R
@@ -47,10 +51,11 @@ import pt.cadernetadigital.app.ui.componentes.TipoChip
 import pt.cadernetadigital.app.ui.dataCurta
 import java.time.Instant
 
-/** Agenda do aluno: próximas aulas e pedidos, e as anteriores. */
+/** Agenda do aluno: aulas práticas (próximas e anteriores) e aulas teóricas. */
 @Composable
 fun AlunoAgendaScreen(estado: AlunoEstado, aoPedir: () -> Unit, aoCancelarPedido: (Marcacao) -> Unit) {
     var proximas by rememberSaveable { mutableStateOf(true) }
+    var teoricas by rememberSaveable { mutableStateOf(false) }
     val agora = System.currentTimeMillis()
     val exames = estado.exames.associateBy { it.id }
     // Um exame só passa para as anteriores quando acaba, com todos os blocos juntos.
@@ -67,11 +72,29 @@ fun AlunoAgendaScreen(estado: AlunoEstado, aoPedir: () -> Unit, aoCancelarPedido
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text("Agenda", style = MaterialTheme.typography.headlineLarge, modifier = Modifier.weight(1f))
-            Button(shape = FormaBotao, colors = coresAcaoPrincipal(), onClick = aoPedir) {
+            // Nas teóricas o botão fica invisível (e sem toque) para o cabeçalho não mudar de altura.
+            Button(
+                shape = FormaBotao,
+                colors = coresAcaoPrincipal(),
+                onClick = aoPedir,
+                enabled = !teoricas,
+                modifier = if (teoricas) Modifier.alpha(0f).clearAndSetSemantics {} else Modifier,
+            ) {
                 Icon(painterResource(R.drawable.ic_mais), contentDescription = null)
                 Spacer(Modifier.width(6.dp))
                 Text("Pedir aula")
             }
+        }
+        PrimaryTabRow(
+            selectedTabIndex = if (teoricas) 1 else 0,
+            containerColor = MaterialTheme.colorScheme.primaryContainer,
+        ) {
+            Tab(!teoricas, onClick = { teoricas = false }, text = { Text("Práticas") })
+            Tab(teoricas, onClick = { teoricas = true }, text = { Text("Teóricas") })
+        }
+        if (teoricas) {
+            TeoricasDoAluno(estado)
+            return@Column
         }
         SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp)) {
             SegmentedButton(proximas, { proximas = true }, SegmentedButtonDefaults.itemShape(0, 2)) { Text("Próximas") }

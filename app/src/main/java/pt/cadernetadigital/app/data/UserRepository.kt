@@ -75,6 +75,8 @@ class UserRepository(
         // Perfil criado e convite apagado juntos: o convite não volta a servir (as regras exigem as duas coisas).
         firestore.runBatch { lote ->
             lote.set(firestore.collection(USERS).document(conta.uid), dados)
+            // Só o nome, para os instrutores marcarem as presenças nas teóricas.
+            if (utilizador.perfil == Perfil.ALUNO) lote.set(firestore.collection(NOMES).document(conta.uid), mapOf("nome" to utilizador.nome))
             lote.delete(refConvite)
         }.await()
         return utilizador
@@ -115,6 +117,8 @@ class UserRepository(
         }
         firestore.runBatch { lote ->
             lote.set(firestore.collection(USERS).document(conta.uid), dados)
+            // Só o nome, para os instrutores marcarem as presenças nas teóricas.
+            if (utilizador.perfil == Perfil.ALUNO) lote.set(firestore.collection(NOMES).document(conta.uid), mapOf("nome" to utilizador.nome))
             lote.delete(refAtivacao)
         }.await()
         preferencias.guardarUtilizador(utilizador)
@@ -158,6 +162,7 @@ class UserRepository(
 
     private companion object {
         const val USERS = "users"
+        const val NOMES = "nomes"
         const val CONVITES = "convites"
         const val ATIVACOES = "ativacoes"
     }

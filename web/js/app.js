@@ -12,6 +12,8 @@ import { paginaInstrutores } from "./paginas/instrutores.js";
 import { paginaConvites } from "./paginas/convites.js";
 import { paginaEscola } from "./paginas/escola.js";
 import { paginaExames } from "./paginas/exames.js";
+import { paginaTeoricas } from "./paginas/teoricas.js";
+import { sincronizarNomes } from "./acoes.js";
 
 const raiz = document.getElementById("app");
 
@@ -26,7 +28,9 @@ export const dados = {
   resumos: [],
   estatisticas: [],
   convites: [],
-  exames: [], // exames práticos (o resultado fica no próprio exame)
+  exames: [], // exames práticos e de código (o resultado fica no próprio exame)
+  teoricas: [], // aulas teóricas, com as presenças
+  nomes: [], // nomes dos alunos que os instrutores podem ler (nomes/{uid})
   ativacoes: [], // códigos de ativação de quem entra com email e password
   definicoes: null, // documento escola/definicoes (null = ainda não foi guardado)
 };
@@ -35,6 +39,8 @@ export const dados = {
 export const definicoes = () => ({ ...DEFINICOES_PADRAO, ...(dados.definicoes ?? {}) });
 
 let pararDeOuvir = [];
+/** Coleções que já chegaram pelo menos uma vez desde o login. */
+const carregadas = new Set();
 
 export const eAdmin = () => dados.eu?.role === "admin";
 export const nomeDe = (uid) => dados.users.find((u) => u.id === uid)?.nome ?? "Sem nome";
@@ -54,6 +60,14 @@ export const gruposDePedidos = () => {
   }
   return grupos;
 };
+export const praticos = () => dados.exames.filter((e) => e.tipo !== "codigo");
+export const codigos = () => dados.exames.filter((e) => e.tipo === "codigo");
+/** Aulas teóricas a que o aluno foi. */
+export const teoricasDe = (alunoId) => dados.teoricas.filter((t) => t.presencas?.includes(alunoId));
+/** Quantas teóricas contam para o código: uma por aula ou uma por hora, como a escola definir. */
+export const numTeoricas = (alunoId) =>
+  teoricasDe(alunoId).reduce((n, t) => n + (definicoes().teoricasPorHora ? t.blocos : 1), 0);
+export const codigoAprovado = (alunoId) => codigos().some((e) => e.alunoId === alunoId && e.resultado === "APROVADO");
 /** Exames que já começaram e ainda não têm resultado, do mais antigo para o mais recente. */
 export const examesPorRegistar = () =>
   dados.exames.filter((e) => !e.resultado && e.inicio <= Date.now()).sort((a, b) => a.inicio - b.inicio);
@@ -148,6 +162,7 @@ async function lerPerfil(user) {
 onAuthStateChanged(auth, async (user) => {
   pararDeOuvir.forEach((parar) => parar());
   pararDeOuvir = [];
+  carregadas.clear();
   if (!user) {
     dados.eu = null;
     return mostrarLogin();
@@ -184,6 +199,8 @@ function ouvirDados() {
         collection(db, nome),
         (snap) => {
           dados[nome] = snap.docs.map(transformar);
+          carregadas.add(nome);
+          if (nome === "users" || nome === "nomes") manterNomes();
           desenhar();
         },
         (e) => {
@@ -199,6 +216,8 @@ function ouvirDados() {
   ouvir("estatisticas");
   ouvir("convites");
   ouvir("exames");
+  ouvir("teoricas");
+  ouvir("nomes");
   ouvir("ativacoes");
   pararDeOuvir.push(
     onSnapshot(
@@ -212,6 +231,15 @@ function ouvirDados() {
   );
 }
 
+/** Mantém nomes/{uid} igual aos perfis dos alunos (nome e acesso), depois de ler as duas coleções. */
+function manterNomes() {
+  clearTimeout(manterNomes.t);
+  manterNomes.t = setTimeout(() => {
+    if (!carregadas.has("users") || !carregadas.has("nomes")) return;
+    sincronizarNomes(alunos()).catch((e) => console.warn("nomes", e));
+  }, 1500);
+}
+
 // Navegação
 
 const PAGINAS = {
@@ -219,6 +247,7 @@ const PAGINAS = {
   calendario: { titulo: "Calendário", pagina: paginaCalendario },
   alunos: { titulo: "Alunos", pagina: paginaAlunos },
   exames: { titulo: "Exames", pagina: paginaExames },
+  teoricas: { titulo: "Teóricas", pagina: paginaTeoricas },
   aluno: { titulo: "Alunos", pagina: paginaAluno, menu: "alunos" },
   instrutores: { titulo: "Instrutores", pagina: paginaInstrutores },
   convites: { titulo: "Convites", pagina: paginaConvites },
@@ -255,7 +284,8 @@ export function desenhar() {
           ${link("resumo", "Resumo")}
           ${link("calendario", "Calendário", pedidos ? `<span class="contador" aria-label="${pedidos} pedidos por responder">${pedidos}</span>` : "")}
           ${link("alunos", "Alunos")}
-          ${link("exames", "Exames", porRegistar ? `<span class="contador" aria-label="${porRegistar} resultados por registar">${porRegistar}</span>` : "")}
+          ${link("exames", "Exames", porRegistar ? `<span class="contador" aria-label="${porRegistar} ${porRegistar === 1 ? "resultado" : "resultados"} por registar">${porRegistar}</span>` : "")}
+          ${link("teoricas", "Teóricas")}
           ${link("instrutores", "Instrutores")}
           ${link("convites", "Convites")}
           ${eAdmin() ? link("escola", "Escola") : ""}

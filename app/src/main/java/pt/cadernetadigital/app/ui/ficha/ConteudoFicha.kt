@@ -1,18 +1,20 @@
 package pt.cadernetadigital.app.ui.ficha
 
 import pt.cadernetadigital.app.model.Aula
-import pt.cadernetadigital.app.model.Competencias
-import pt.cadernetadigital.app.model.DefinicoesEscola
 import pt.cadernetadigital.app.model.Exame
 import pt.cadernetadigital.app.model.HorarioEscola
 import pt.cadernetadigital.app.model.Prontidao
+import pt.cadernetadigital.app.model.MIN_TEORICAS
 import pt.cadernetadigital.app.model.ResultadoExame
+import pt.cadernetadigital.app.model.Teorica
+import pt.cadernetadigital.app.model.TipoExame
 import pt.cadernetadigital.app.model.Utilizador
-import pt.cadernetadigital.app.model.avaliarProntidao
 import pt.cadernetadigital.app.model.formatarMedia
+import pt.cadernetadigital.app.model.contarTeoricas
 import pt.cadernetadigital.app.model.tentativa
 import java.time.Instant
 import java.time.YearMonth
+import java.time.temporal.ChronoUnit
 
 /**
  * Uma parte da ficha. O conteúdo é montado aqui (funções puras, com testes)
@@ -28,7 +30,6 @@ sealed interface Bloco {
     data class Seccao(val texto: String) : Bloco
     /** Uma linha "etiqueta ... valor". O [fim] vai a laranja depois do valor. */
     data class Campo(val etiqueta: String, val valor: String, val fim: String = "") : Bloco
-    data class Texto(val texto: String, val secundario: Boolean = false) : Bloco
     /** Um mês do registo de aulas: nome à esquerda, dias no meio e total à direita. */
     data class Mes(val mes: String, val dias: String, val total: String) : Bloco
     /** Gráfico de barras pequeno: etiqueta por baixo e valor por cima. */
@@ -36,7 +37,7 @@ sealed interface Bloco {
 }
 
 /** Um aluno do instrutor, para a ficha do instrutor. */
-data class AlunoNaFicha(val nome: String, val aulas: List<Aula>, val prontidao: Prontidao)
+data class AlunoNaFicha(val uid: String, val aulas: List<Aula>)
 
 private val MESES = listOf("jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez")
 
@@ -49,11 +50,6 @@ private fun dataLonga(epochMillis: Long) = data(epochMillis).let { "${it.dayOfMo
 private fun diaMes(epochMillis: Long) = data(epochMillis).let { "${it.dayOfMonth} ${MESES[it.monthValue - 1]}" }
 
 private fun plural(n: Int, um: String, varios: String) = if (n == 1) "1 $um" else "$n $varios"
-
-/** Notas válidas de uma competência, da aula mais antiga para a mais recente. */
-private fun notas(aulas: List<Aula>, competencia: Int): List<Int> =
-    aulas.sortedWith(compareBy<Aula> { it.data }.thenBy { it.criadoEm })
-        .mapNotNull { it.avaliacoes[competencia]?.takeIf { n -> n in 1..5 } }
 
 /** Frase principal da ficha do aluno: o que falta para o exame. */
 fun frasePronto(p: Prontidao): String {
@@ -68,8 +64,8 @@ fun frasePronto(p: Prontidao): String {
 }
 
 /**
- * Ficha do aluno, numa página: se está pronto para exame (ou se já foi aprovado), os exames práticos,
- * as notas de todas as competências e o registo das aulas.
+ * Ficha do aluno, numa página: se está pronto para exame (ou se já foi aprovado), as teóricas,
+ * os exames, as notas de todas as competências e o registo das aulas práticas.
  */
 fun conteudoFichaAluno(
     aluno: Utilizador,
@@ -78,10 +74,12 @@ fun conteudoFichaAluno(
     prontidao: Prontidao,
     agora: Long,
     exames: List<Exame> = emptyList(),
+    teoricas: Int = 0,
+    minTeoricas: Int = MIN_TEORICAS,
 ): List<Bloco> = buildList {
     add(Bloco.Cabecalho("Ficha do aluno", dataLonga(agora), aluno.nome, escola))
 
-    val aprovado = exames.firstOrNull { it.resultado == ResultadoExame.APROVADO }
+    val aprovado = exames.firstOrNull { it.tipo == TipoExame.PRATICO && it.resultado == ResultadoExame.APROVADO }
     if (aprovado != null) {
         add(Bloco.Destaque("Aprovado no exame prático", "${dataLonga(aprovado.inicio)}, à ${tentativa(aprovado, exames)}.ª tentativa"))
     } else {
@@ -94,19 +92,23 @@ fun conteudoFichaAluno(
         Bloco.Numeros(
             listOf(
                 "${prontidao.aulasFeitas} de ${prontidao.minAulas}" to "aulas práticas",
+                "$teoricas de $minTeoricas" to "aulas teóricas",
                 "${prontidao.competenciasProntas} de ${prontidao.competencias.size}" to "competências prontas",
             ),
         ),
     )
 
+    // Código primeiro (vem antes do prático), cada um por ordem de data.
     if (exames.isNotEmpty()) {
-        add(Bloco.Seccao("Exame prático"))
-        exames.sortedBy { it.inicio }.forEach { e ->
-            val etiqueta = "${tentativa(e, exames)}.ª tentativa, ${dataLonga(e.inicio)}"
+        add(Bloco.Seccao("Exames"))
+        exames.sortedWith(compareBy<Exame> { it.tipo }.thenBy { it.inicio }).forEach { e ->
+            val nome = if (e.tipo == TipoExame.CODIGO) "Código" else "Prático"
+            val etiqueta = "$nome, ${tentativa(e, exames)}.ª tentativa, ${dataLonga(e.inicio)}"
+            val erradas = e.erradas?.let { if (it == 1) ", 1 errada" else ", $it erradas" }.orEmpty()
             add(
                 when {
-                    e.resultado == ResultadoExame.APROVADO -> Bloco.Campo(etiqueta, "aprovado")
-                    e.resultado == ResultadoExame.REPROVADO -> Bloco.Campo(etiqueta, "", "reprovado")
+                    e.resultado == ResultadoExame.APROVADO -> Bloco.Campo(etiqueta, "aprovado$erradas")
+                    e.resultado == ResultadoExame.REPROVADO -> Bloco.Campo(etiqueta, "", "reprovado$erradas")
                     e.fim > agora -> Bloco.Campo(etiqueta, "marcado")
                     else -> Bloco.Campo(etiqueta, "sem resultado")
                 },
@@ -147,118 +149,95 @@ fun registoPorMes(aulas: List<Aula>): List<Bloco.Mes> {
     }
 }
 
-/** Resultados dos alunos de um instrutor, para a ficha do instrutor. */
-data class Resultados(
-    /** Média das primeiras notas de cada competência, por aluno. */
-    val notaInicio: Double?,
-    /** Média atual (últimas notas) de cada competência, por aluno. */
-    val notaAgora: Double?,
-    /** Aulas que os alunos prontos precisaram, em média, até ficarem prontos. */
-    val aulasAtePronto: Int?,
-    /** Competências com maior subida média (da primeira à última nota), da maior para a menor. */
-    val maisEvoluem: List<Pair<String, Double>>,
-)
-
-/** Aulas feitas até o aluno ficar pronto para exame, ou null se ainda não ficou. */
-fun aulasAtePronto(aulas: List<Aula>, definicoes: DefinicoesEscola): Int? {
-    val ordenadas = aulas.sortedWith(compareBy<Aula> { it.data }.thenBy { it.criadoEm })
-    for (i in ordenadas.indices) {
-        val ate = ordenadas.subList(0, i + 1)
-        if (avaliarProntidao(ate, definicoes).pronto) return ate.sumOf { it.numeroAulas }
-    }
-    return null
-}
-
-fun resultados(alunos: List<AlunoNaFicha>, definicoes: DefinicoesEscola): Resultados {
-    val inicio = mutableListOf<Double>()
-    val agora = mutableListOf<Double>()
-    val subidas = mutableMapOf<Int, MutableList<Int>>()
-    alunos.forEach { a ->
-        val porCompetencia = Competencias.TODAS.associate { it.id to notas(a.aulas, it.id) }.filterValues { it.size >= 2 }
-        if (porCompetencia.isEmpty()) return@forEach
-        inicio += porCompetencia.values.map { it.first() }.average()
-        agora += a.prontidao.competencias.filter { it.competencia.id in porCompetencia }.mapNotNull { it.media }.average()
-        porCompetencia.forEach { (id, n) -> subidas.getOrPut(id) { mutableListOf() } += n.last() - n.first() }
-    }
-    val atePronto = alunos.filter { it.prontidao.pronto }.mapNotNull { aulasAtePronto(it.aulas, definicoes) }
-    return Resultados(
-        notaInicio = inicio.takeIf { it.isNotEmpty() }?.average(),
-        notaAgora = agora.takeIf { it.isNotEmpty() }?.average(),
-        aulasAtePronto = atePronto.takeIf { it.isNotEmpty() }?.average()?.let { Math.round(it).toInt() },
-        maisEvoluem = subidas.mapNotNull { (id, s) ->
-            val media = s.average()
-            if (media > 0) (Competencias.porId(id)?.nome ?: "Competência $id") to media else null
-        }.sortedByDescending { it.second }.take(3),
-    )
-}
-
-/** Aulas dadas em cada um dos últimos [meses] meses, o atual incluído. */
-fun aulasPorMes(aulas: List<Aula>, agora: Long, meses: Int = 12): List<Pair<String, Int>> {
-    if (aulas.isEmpty()) return emptyList()
+/** Quantas há em cada um dos últimos [meses] meses, o atual incluído: (data, quantidade). */
+private fun porMes(itens: List<Pair<Long, Int>>, agora: Long, meses: Int = 12): List<Pair<String, Int>> {
+    if (itens.isEmpty()) return emptyList()
     val atual = YearMonth.from(data(agora))
-    val porMes = aulas.groupBy { YearMonth.from(data(it.data)) }.mapValues { (_, l) -> l.sumOf { it.numeroAulas } }
-    return (meses - 1 downTo 0).map { atual.minusMonths(it.toLong()) }.map { MESES[it.monthValue - 1] to (porMes[it] ?: 0) }
+    val contagem = itens.groupBy { YearMonth.from(data(it.first)) }.mapValues { (_, l) -> l.sumOf { it.second } }
+    return (meses - 1 downTo 0).map { atual.minusMonths(it.toLong()) }.map { MESES[it.monthValue - 1] to (contagem[it] ?: 0) }
+}
+
+/** Aulas práticas dadas em cada um dos últimos [meses] meses. */
+fun aulasPorMes(aulas: List<Aula>, agora: Long, meses: Int = 12) = porMes(aulas.map { it.data to it.numeroAulas }, agora, meses)
+
+/** Exames por mês, em média, do mês do primeiro até ao atual. */
+private fun examesPorMes(exames: List<Exame>, agora: Long): String {
+    val primeiro = YearMonth.from(data(exames.minOf { it.inicio }))
+    val meses = primeiro.until(YearMonth.from(data(agora)), ChronoUnit.MONTHS) + 1
+    return formatarMedia(exames.size.toDouble() / meses)
 }
 
 /**
  * Ficha do instrutor: um resumo do trabalho dele para mostrar, por exemplo, a outra escola.
  * Só tem totais: nenhum nome nem nota de aluno sai na ficha.
+ * O código conta os alunos que foram às teóricas dele; o prático, os exames em que os acompanhou.
  */
 fun conteudoFichaInstrutor(
     instrutor: Utilizador,
-    email: String?,
-    escola: String,
     alunos: List<AlunoNaFicha>,
-    definicoes: DefinicoesEscola,
     agora: Long,
     exames: List<Exame> = emptyList(),
+    teoricas: List<Teorica> = emptyList(),
+    teoricasPorHora: Boolean = false,
 ): List<Bloco> = buildList {
     val minhas = alunos.flatMap { it.aulas }.filter { it.instrutorId == instrutor.uid }
-    val desde = minhas.minOfOrNull { it.data }?.let { data(it) }?.let { "desde ${MESES[it.monthValue - 1]} ${it.year}" }
-    val contexto = listOfNotNull(
-        listOfNotNull(escola.takeIf { it.isNotBlank() }, desde).joinToString(", ").takeIf { it.isNotBlank() },
-        email,
-    ).joinToString(" - ")
-    add(Bloco.Cabecalho("Ficha do instrutor", dataLonga(agora), instrutor.nome, contexto))
+    val dadas = teoricas.filter { it.instrutorId == instrutor.uid && it.fim <= agora && it.presencas.isNotEmpty() }
+    val desde = (minhas.map { it.data } + dadas.map { it.inicio }).minOrNull()
+        ?.let { data(it) }?.let { "desde ${MESES[it.monthValue - 1]} ${it.year}" }.orEmpty()
+    add(Bloco.Cabecalho("Ficha do instrutor", dataLonga(agora), instrutor.nome, desde))
 
     add(
         Bloco.Numeros(
             listOf(
                 "${alunos.size}" to if (alunos.size == 1) "aluno" else "alunos",
                 "${minhas.sumOf { it.numeroAulas }}" to "aulas práticas dadas",
-                "${alunos.count { it.prontidao.pronto }}" to "prontos para exame",
+                "${contarTeoricas(dadas, teoricasPorHora)}" to "aulas teóricas dadas",
             ),
         ),
     )
 
-    val r = resultados(alunos, definicoes)
-    if (r.notaInicio != null && r.notaAgora != null) {
-        add(Bloco.Seccao("Resultados dos alunos"))
-        add(Bloco.Campo("Nota média no início", formatarMedia(r.notaInicio)))
-        add(Bloco.Campo("Nota média agora", formatarMedia(r.notaAgora)))
-        r.aulasAtePronto?.let { add(Bloco.Campo("Aulas até ficar pronto, em média", "$it")) }
-    }
-
-    // Só contam os exames em que o instrutor acompanhou o aluno e que já têm resultado.
-    val comResultado = exames.filter { it.instrutorId == instrutor.uid && it.resultado != null }
-    if (comResultado.isNotEmpty()) {
-        val aprovados = comResultado.filter { it.resultado == ResultadoExame.APROVADO }
-        add(Bloco.Seccao("Exames práticos"))
+    val foram = dadas.flatMap { it.presencas }.toSet()
+    val codigos = exames.filter { it.tipo == TipoExame.CODIGO && it.alunoId in foram && it.resultado != null }
+    if (codigos.isNotEmpty()) {
+        val aprovados = codigos.filter { it.resultado == ResultadoExame.APROVADO }
+        add(Bloco.Seccao("Exame de código"))
         add(Bloco.Campo("Alunos aprovados", "${aprovados.size}"))
-        add(Bloco.Campo("Exames reprovados", "${comResultado.size - aprovados.size}"))
+        add(Bloco.Campo("Exames reprovados", "${codigos.size - aprovados.size}"))
         if (aprovados.isNotEmpty()) {
             add(Bloco.Campo("Aprovados à primeira", "${aprovados.count { tentativa(it, exames) == 1 }} de ${aprovados.size}"))
         }
+        codigos.mapNotNull { it.erradas }.takeIf { it.isNotEmpty() }
+            ?.let { add(Bloco.Campo("Respostas erradas, em média", formatarMedia(it.average()))) }
+        add(Bloco.Campo("Exames por mês, em média", examesPorMes(codigos, agora)))
     }
 
-    if (r.maisEvoluem.isNotEmpty()) {
-        add(Bloco.Seccao("Onde os alunos mais evoluem"))
-        r.maisEvoluem.forEach { (nome, subida) -> add(Bloco.Campo(nome, "+${formatarMedia(subida)}")) }
+    // Só contam os exames em que o instrutor acompanhou o aluno e que já têm resultado.
+    val praticos = exames.filter { it.tipo == TipoExame.PRATICO && it.instrutorId == instrutor.uid && it.resultado != null }
+    if (praticos.isNotEmpty()) {
+        val aprovados = praticos.filter { it.resultado == ResultadoExame.APROVADO }
+        add(Bloco.Seccao("Exame prático"))
+        add(Bloco.Campo("Alunos aprovados", "${aprovados.size}"))
+        add(Bloco.Campo("Exames reprovados", "${praticos.size - aprovados.size}"))
+        if (aprovados.isNotEmpty()) {
+            add(Bloco.Campo("Aprovados à primeira", "${aprovados.count { tentativa(it, exames) == 1 }} de ${aprovados.size}"))
+        }
+        // Aulas práticas que cada aluno teve antes do primeiro exame, com qualquer instrutor.
+        val primeiros = praticos.groupBy { it.alunoId }.mapValues { (_, l) -> l.minOf { it.inicio } }
+        val aulasAntes = alunos.mapNotNull { a ->
+            primeiros[a.uid]?.let { inicio -> a.aulas.filter { it.data < inicio }.sumOf { it.numeroAulas } }
+        }
+        if (aulasAntes.isNotEmpty()) add(Bloco.Campo("Aulas até ao primeiro exame, em média", "${Math.round(aulasAntes.average())}"))
+        add(Bloco.Campo("Exames por mês, em média", examesPorMes(praticos, agora)))
     }
 
-    val porMes = aulasPorMes(minhas, agora)
-    if (porMes.isNotEmpty()) {
-        add(Bloco.Seccao("Aulas por mês"))
-        add(Bloco.Barras(porMes))
+    val praticasPorMes = aulasPorMes(minhas, agora)
+    if (praticasPorMes.isNotEmpty()) {
+        add(Bloco.Seccao("Aulas práticas por mês"))
+        add(Bloco.Barras(praticasPorMes))
+    }
+    val teoricasPorMes = porMes(dadas.map { it.inicio to if (teoricasPorHora) it.blocos else 1 }, agora)
+    if (teoricasPorMes.isNotEmpty()) {
+        add(Bloco.Seccao("Aulas teóricas por mês"))
+        add(Bloco.Barras(teoricasPorMes))
     }
 }

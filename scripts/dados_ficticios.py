@@ -15,6 +15,18 @@ Contas base: scripts/contas-base.json (fora do Git) tem as tuas contas e as de t
 Tomás). O script procura-as pelo email no Authentication e cria-lhes o perfil se faltar. Um aluno com "fase"
 também recebe aulas geradas. Assim, depois de limpar o Firestore, basta correr o script para repor tudo.
 
+Também cria aulas teóricas (de segunda a sexta às 18:00, das últimas 8 semanas até ao fim das marcações, com
+presenças e sumário nas já dadas), exames de código e práticos para os alunos mais adiantados e os nomes dos
+alunos (nomes/{uid}), que o instrutor usa nas presenças.
+
+Casos difíceis, para testar o layout e as regras:
+- um aluno com nome comprido (já pode ir ao código) e um aluno desativado que foi a teóricas antes de sair;
+- tema de teórica com 118 caracteres (uma já dada e uma de 2 horas nos próximos dias);
+- uma teórica fora do horário, das 22:00 à meia-noite;
+- teóricas sem presenças, sumários vazios e um sumário longo;
+- código reprovado e depois aprovado, prático reprovado com 2.ª tentativa marcada;
+- um código e um prático já feitos sem resultado registado (aparecem "por registar" no painel).
+
 Uso:
     pip install firebase-admin
     python scripts/dados_ficticios.py --chave caminho/firebase-adminsdk.json               (cria)
@@ -56,7 +68,13 @@ PADRAO = {
     "horario": {"1": [9, 19], "2": [9, 19], "3": [9, 19], "4": [9, 19], "5": [9, 19], "6": [9, 13]},
     "duracaoAula": 60,
     "maxSeguidas": 3,
+    "minTeoricas": 28,
+    "teoricasPorHora": False,
 }
+
+HORA_MS = 3_600_000
+DIA_MS = 86_400_000
+MAX_ERRADAS = 3  # no código passa quem tem até 3 respostas erradas
 
 INSTRUTORES = [("rui-costa", "Rui Costa"), ("sofia-almeida", "Sofia Almeida")]
 SECRETARIA = ("joana-reis", "Joana Reis")
@@ -66,6 +84,27 @@ ALUNOS = [
     ("Beatriz Santos", "pronto"), ("Diogo Ferreira", "quase"), ("Inês Carvalho", "meio"), ("João Martins", "novo"),
     ("Leonor Sousa", "pronto"), ("Miguel Pereira", "meio"), ("Mariana Lopes", "parado"), ("Pedro Gomes", "inicio"),
     ("Rita Marques", "quase"), ("Tiago Rodrigues", "meio"), ("Carolina Alves", "inicio"), ("Gonçalo Ribeiro", "pronto"),
+    ("Maria Francisca Vasconcelos de Albuquerque", "quase"),  # pode ir ao código e ainda não está marcada
+]
+# Aluno com o acesso desativado: tem aulas antigas e foi a teóricas, mas já não marca nada.
+DESATIVADO = ("Rafael Teixeira", "parado")
+
+TEMAS = [
+    "Sinais de perigo", "Sinais de proibição e de obrigação", "Cedência de passagem", "Ultrapassagem",
+    "Velocidade e distâncias de segurança", "Álcool, drogas e fadiga", "Paragem e estacionamento",
+    "Iluminação e visibilidade", "Autoestradas e vias reservadas", "Peões e velocípedes", "Rotundas e cruzamentos",
+    "Documentos e seguro", "Primeiros socorros", "Condução defensiva", "Condução económica", "Mecânica básica",
+]
+TEMA_LONGO = "Rotundas com várias faixas, cruzamentos sem sinalização e cedência de passagem a veículos prioritários e de emergência"
+
+SUMARIOS = [
+    "Sinais de perigo e de prioridade, com ficha no fim.",
+    "Revisão da cedência de passagem. Muitas dúvidas nas rotundas.",
+    "Distâncias de segurança e tempo de reação. Ficha de 30 perguntas: quase todos com menos de 4 erradas, "
+    "mas a pergunta da distância de travagem com piso molhado continua a falhar. Na próxima aula voltamos a "
+    "este tema com exemplos de autoestrada e de chuva, antes de passar às regras de ultrapassagem.",
+    "Correção da ficha da aula anterior.",
+    "",
 ]
 
 OBSERVACOES = [
@@ -135,12 +174,20 @@ class Gerador:
         self.ocupados: dict[str, set[int]] = {}  # instrutorId -> inícios já ocupados
         self.agora_ms = int(dt.datetime.now(dt.timezone.utc).timestamp() * 1000)
 
-    def ocupar(self, instrutor_id, inicio) -> bool:
-        livres = self.ocupados.setdefault(instrutor_id, set())
-        if inicio in livres:
+    def reservar(self, instrutor_id, inicio, blocos=1) -> bool:
+        """Ocupa [blocos] horas seguidas a partir de [inicio], se estiverem todas livres."""
+        inicios = [inicio + k * HORA_MS for k in range(blocos)]
+        ocupados = self.ocupados.setdefault(instrutor_id, set())
+        if any(i in ocupados for i in inicios):
             return False
-        livres.add(inicio)
+        ocupados.update(inicios)
         return True
+
+    def dia_aberto(self, dia: dt.date, passo=1) -> dt.date:
+        """O primeiro dia com horário a partir de [dia], andando [passo] dias de cada vez."""
+        while not horas_do_dia(dia, self.d["horario"]):
+            dia += dt.timedelta(days=passo)
+        return dia
 
     def bloco_livre(self, instrutor_id, dia: dt.date, seguidas: int = 1):
         """Início de [seguidas] blocos livres e encostados nesse dia (e ocupa-os), ou None."""
@@ -287,6 +334,120 @@ class Gerador:
             m["lessonId"] = lesson_id
         return m
 
+    def teoricas(self, instrutores, alunos, criado_por):
+        """
+        Teóricas de segunda a sexta às 18:00 (ou à última hora do dia), das últimas 8 semanas até [ate],
+        dadas à vez pelo primeiro e pelo último instrutor, mais os casos difíceis.
+        As que já acabaram têm presenças e sumário. alunos: (uid, fase, ativo).
+        """
+        primeiro, segundo = instrutores[0], instrutores[-1]
+        dia = self.hoje - dt.timedelta(weeks=8)
+        lista = []
+        while dia <= self.ate:
+            horas = horas_do_dia(dia, self.d["horario"])
+            if horas and dia.weekday() < 5:
+                instrutor = primeiro if dia.weekday() in (0, 2, 4) else segundo
+                hora = 18 if 18 in horas else horas[-1]
+                lista.append(self.teorica(instrutor, epoch_lisboa(dia, hora), 1, TEMAS[len(lista) % len(TEMAS)], criado_por))
+            dia += dt.timedelta(days=1)
+
+        # Tema no máximo (uma já dada e uma de 2 horas nos próximos dias) e uma das 22:00 à meia-noite.
+        dada = self.dia_aberto(self.hoje - dt.timedelta(days=3), -1)
+        proxima = self.dia_aberto(self.hoje + dt.timedelta(days=1))
+        noite = self.dia_aberto(self.hoje + dt.timedelta(days=8))
+        horas = horas_do_dia(proxima, self.d["horario"])
+        lista += [
+            self.teorica(primeiro, epoch_lisboa(dada, horas_do_dia(dada, self.d["horario"])[0]), 1, TEMA_LONGO, criado_por),
+            self.teorica(segundo, epoch_lisboa(proxima, max(horas[0], horas[-1] - 2)), 2, TEMA_LONGO, criado_por),
+            self.teorica(primeiro, epoch_lisboa(noite, 22), 2, "Condução noturna e iluminação", criado_por),
+        ]
+        lista = [t for t in lista if t]
+
+        for t in lista:
+            # Às vezes ninguém foi: fica "Sem presenças".
+            if t["inicio"] + t["blocos"] * HORA_MS > self.agora_ms or self.r.random() < 0.12:
+                continue
+            t["presencas"] = [uid for uid, fase, ativo in alunos if self.foi_a_teorica(fase, ativo, t["inicio"])]
+            sumario = self.r.choice(SUMARIOS)
+            if sumario:
+                t["sumario"] = sumario
+        return lista
+
+    def teorica(self, instrutor_id, inicio, blocos, tema, criado_por):
+        if not self.reservar(instrutor_id, inicio, blocos):
+            return None
+        return {
+            "id": f"{instrutor_id}_{inicio}", "instrutorId": instrutor_id, "inicio": inicio, "blocos": blocos,
+            "tema": tema, "presencas": [], "criadoPor": criado_por, "criadoEm": min(inicio - 7 * DIA_MS, self.agora_ms),
+        }
+
+    def foi_a_teorica(self, fase, ativo, inicio):
+        """Quem está mais adiantado foi a mais teóricas. Os novos só às mais recentes; o desativado só às antigas."""
+        dias = (self.agora_ms - inicio) / DIA_MS
+        if dias > {"novo": 6, "inicio": 15}.get(fase, 60) or (not ativo and dias < 21):
+            return False
+        return self.r.random() < {"pronto": 0.9, "quase": 0.85, "meio": 0.5, "inicio": 0.6, "parado": 0.4, "novo": 0.7}.get(fase, 0.5)
+
+    def exames(self, alunos, secretaria):
+        """
+        alunos: (uid, instrutorId, fase). Os "prontos" têm o código aprovado e o prático, à vez: marcado,
+        reprovado com a 2.ª tentativa marcada (e o código reprovado à primeira), ou feito sem resultado.
+        Dos "quase", um tem o código marcado e outro já o fez mas está sem resultado.
+        """
+        lista = []
+        prontos = [a for a in alunos if a[2] == "pronto" and a[1]]
+        for i, (uid, instrutor, _) in enumerate(prontos):
+            caso = i % 3
+            if caso == 1:
+                lista.append(self.codigo(uid, -30, 10, secretaria, erradas=6))
+            lista.append(self.codigo(uid, -18 + caso, 10, secretaria, erradas=self.r.randint(0, MAX_ERRADAS)))
+            if caso == 0:
+                lista.append(self.pratico(uid, instrutor, 6, secretaria))
+            elif caso == 1:
+                lista.append(self.pratico(uid, instrutor, -4, secretaria, "REPROVADO"))
+                lista.append(self.pratico(uid, instrutor, 12, secretaria))
+            else:
+                lista.append(self.pratico(uid, instrutor, -2, secretaria))
+        quase = [a for a in alunos if a[2] == "quase"]
+        if quase:
+            lista.append(self.codigo(quase[0][0], 3, 10, secretaria))
+        if len(quase) > 1:
+            lista.append(self.codigo(quase[1][0], -2, 11, secretaria, minutos=30))
+        return [e for e in lista if e]
+
+    def codigo(self, aluno_id, dias, hora, secretaria, erradas=None, minutos=0):
+        """Exame de código a [dias] de hoje (negativo: já foi). Com [erradas], tem resultado."""
+        dia = self.dia_aberto(self.hoje + dt.timedelta(days=dias), 1 if dias >= 0 else -1)
+        inicio = epoch_lisboa(dia, hora) + minutos * 60_000
+        e = {
+            "id": f"codigo_{aluno_id}_{inicio}", "alunoId": aluno_id, "tipo": "codigo", "inicio": inicio,
+            "criadoPor": secretaria, "criadoEm": min(inicio - 14 * DIA_MS, self.agora_ms),
+        }
+        if erradas is not None:
+            e.update(erradas=erradas, resultado="APROVADO" if erradas <= MAX_ERRADAS else "REPROVADO",
+                     resultadoEm=min(inicio + 3 * HORA_MS, self.agora_ms), resultadoPor=secretaria)
+        return e
+
+    def pratico(self, aluno_id, instrutor_id, dias, secretaria, resultado=None):
+        """Exame prático de 2 horas na agenda do instrutor do aluno, a [dias] de hoje ou no primeiro dia com espaço."""
+        passo = 1 if dias >= 0 else -1
+        dia = self.hoje + dt.timedelta(days=dias)
+        for _ in range(14):
+            dia = self.dia_aberto(dia, passo)
+            inicio = self.bloco_livre(instrutor_id, dia, 2)
+            if inicio is not None:
+                break
+            dia += dt.timedelta(days=passo)
+        else:
+            return None
+        e = {
+            "id": f"{instrutor_id}_{inicio}", "alunoId": aluno_id, "instrutorId": instrutor_id, "tipo": "pratico",
+            "inicio": inicio, "blocos": 2, "criadoPor": secretaria, "criadoEm": min(inicio - 14 * DIA_MS, self.agora_ms),
+        }
+        if resultado:
+            e.update(resultado=resultado, resultadoEm=min(inicio + 5 * HORA_MS, self.agora_ms), resultadoPor=secretaria)
+        return e
+
 
 def ligar(chave):
     firebase_admin.initialize_app(credentials.Certificate(chave))
@@ -405,6 +566,15 @@ def recalcular_tudo(db, definicoes):
         recalcular_estatisticas(db, instrutor_id)
 
 
+def sincronizar_nomes(db):
+    """nomes/{uid} de cada aluno, só com o nome e se está ativo (como o painel faz)."""
+    alunos = {d.id: d.to_dict() for d in db.collection("users").where(filter=FieldFilter("role", "==", "aluno")).stream()}
+    ops = [("set", db.collection("nomes").document(uid), {"nome": u.get("nome", ""), "ativo": u.get("ativo") is not False})
+           for uid, u in alunos.items()]
+    ops += [("delete", d.reference, None) for d in db.collection("nomes").stream() if d.id not in alunos]
+    escrever(db, ops)
+
+
 def ler_definicoes(db):
     doc = db.collection("escola").document("definicoes").get()
     return {**PADRAO, **(doc.to_dict() if doc.exists else {})}
@@ -435,7 +605,7 @@ def criar(db, base, password, ate=None):
         return uid
 
     instrutores_ficticios = [perfil_ficticio(chave, nome, "instrutor") for chave, nome in INSTRUTORES]
-    perfil_ficticio(SECRETARIA[0], SECRETARIA[1], "secretaria")
+    secretaria = perfil_ficticio(SECRETARIA[0], SECRETARIA[1], "secretaria")
 
     # O primeiro instrutor das contas base (tu) fica com 4 alunos fictícios; os outros vão para os fictícios.
     instrutor_base = next((uids[c["email"].strip().lower()] for c in base
@@ -446,14 +616,26 @@ def criar(db, base, password, ate=None):
     alunos = []
     for i, (nome, fase) in enumerate(ALUNOS):
         instrutor_id = instrutores[min(i // 4, len(instrutores) - 1)]
-        alunos.append((perfil_ficticio(sem_acentos(nome), nome, "aluno", instrutorId=instrutor_id), instrutor_id, fase))
+        alunos.append((perfil_ficticio(sem_acentos(nome), nome, "aluno", instrutorId=instrutor_id), instrutor_id, fase, True))
+    nome, fase = DESATIVADO
+    alunos.append((perfil_ficticio(sem_acentos(nome), nome, "aluno", instrutorId=instrutores[-1], ativo=False),
+                   instrutores[-1], fase, False))
     for c in base:
         email = c["email"].strip().lower()
         if c["role"] == "aluno" and c.get("fase") and email in uids:
-            alunos.append((uids[email], uids.get(c.get("instrutor", "").strip().lower()), c["fase"]))
+            alunos.append((uids[email], uids.get(c.get("instrutor", "").strip().lower()), c["fase"], True))
+
+    # As teóricas primeiro: ficam à hora certa e as aulas práticas arrumam-se à volta.
+    teoricas = g.teoricas(instrutores, [(a, f, ativo) for a, _, f, ativo in alunos], secretaria)
+    for t in teoricas:
+        ops.append(("set", db.collection("teoricas").document(t.pop("id")), t))
+        for k in range(t["blocos"]):
+            inicio = t["inicio"] + k * HORA_MS
+            ops.append(("set", db.collection("ocupacao").document(f"{t['instrutorId']}_{inicio}"),
+                        {"instrutorId": t["instrutorId"], "inicio": inicio, "teoricaId": f"{t['instrutorId']}_{t['inicio']}"}))
 
     total_aulas = 0
-    for aluno_id, instrutor_id, fase in alunos:
+    for aluno_id, instrutor_id, fase, _ in alunos:
         if not instrutor_id:
             continue
         aulas = g.aulas_do_aluno(aluno_id, instrutor_id, fase)
@@ -476,10 +658,23 @@ def criar(db, base, password, ate=None):
             ops.append(("set", db.collection("ocupacao").document(mid),
                         {"instrutorId": instrutor_id, "inicio": m["inicio"]}))
 
+    # Exames: o prático ocupa a agenda do instrutor (marcações com exameId), o código não ocupa ninguém.
+    exames = g.exames([(a, i, f) for a, i, f, ativo in alunos if ativo], secretaria)
+    for e in exames:
+        exame_id = e.pop("id")
+        ops.append(("set", db.collection("exames").document(exame_id), e))
+        for k in range(e["blocos"] if e["tipo"] == "pratico" else 0):
+            inicio = e["inicio"] + k * HORA_MS
+            mid = f"{e['instrutorId']}_{inicio}"
+            ops.append(("set", db.collection("marcacoes").document(mid),
+                        {**g.marcacao(e["alunoId"], e["instrutorId"], inicio, "MARCADA", secretaria), "exameId": exame_id}))
+            ops.append(("set", db.collection("ocupacao").document(mid), {"instrutorId": e["instrutorId"], "inicio": inicio}))
+
     escrever(db, ops)
     recalcular_tudo(db, definicoes)
-    print(f"Criados {len(INSTRUTORES)} instrutores, 1 secretaria e {len(ALUNOS)} alunos fictícios, "
-          f"com {total_aulas} aulas no total (incluindo as das contas base).")
+    sincronizar_nomes(db)
+    print(f"Criados {len(INSTRUTORES)} instrutores, 1 secretaria e {len(ALUNOS) + 1} alunos fictícios (1 desativado), "
+          f"com {total_aulas} aulas no total (incluindo as das contas base), {len(teoricas)} teóricas e {len(exames)} exames.")
     print("Para deixar a base de dados limpa outra vez: --apagar")
 
 
@@ -526,14 +721,14 @@ def garantir_admin(db, base, pedir_password=getpass.getpass):
 
 
 # Coleções que o --apagar esvazia. Os perfis (users) e as definições da escola (escola) ficam.
-DADOS = ["lessons", "marcacoes", "ocupacao", "resumos", "estatisticas", "convites", "ativacoes"]
+DADOS = ["lessons", "marcacoes", "ocupacao", "resumos", "estatisticas", "convites", "ativacoes", "teoricas", "exames", "nomes"]
 
 
 def apagar(db, base):
     """
     Deixa a base de dados limpa: fica só o perfil de admin (para continuares a entrar no painel)
-    e as definições da escola. Sai tudo o resto: aulas, marcações, resumos, estatísticas, convites,
-    códigos, os outros perfis e as contas demo-. Voltar a correr o script repõe as contas base.
+    e as definições da escola. Sai tudo o resto: aulas, marcações, teóricas, exames, resumos, estatísticas,
+    convites, códigos, os outros perfis e as contas demo-. Voltar a correr o script repõe as contas base.
     """
     # Primeiro o admin (criado se não houver), para nunca ficares sem acesso ao painel.
     admin_uid = garantir_admin(db, base)
@@ -548,7 +743,8 @@ def apagar(db, base):
           f"Ficou {ficaram} perfil (o admin) e as definições da escola.")
 
 
-COLECOES = ["users", "lessons", "resumos", "estatisticas", "marcacoes", "ocupacao", "convites", "ativacoes", "escola"]
+COLECOES = ["users", "lessons", "resumos", "estatisticas", "marcacoes", "ocupacao", "convites", "ativacoes", "escola",
+            "teoricas", "exames", "nomes"]
 
 
 def limpar_tudo(db):

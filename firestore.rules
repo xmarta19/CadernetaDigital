@@ -96,6 +96,31 @@ service cloud.firestore {
           && !existsAfter(caminho('ativacoes', request.resource.data.ativacao)));
     }
 
+    // Nomes dos alunos (nomes/{uid}): só o nome e se está ativo, sem email nem notas.
+    // Os instrutores leem todos, para marcar as presenças nas aulas teóricas.
+    function nomeDaGestao(uid) {
+      let u = getAfter(caminho('users', uid)).data;
+      return request.resource.data.keys().hasOnly(['nome', 'ativo'])
+        && u.role == 'aluno'
+        && request.resource.data.nome == u.nome
+        && request.resource.data.ativo == u.get('ativo', true);
+    }
+
+    match /nomes/{uid} {
+      allow read: if temPerfil('instrutor') || gestao();
+
+      // O aluno cria o seu ao criar o perfil, no mesmo lote. A secretaria e o admin mantêm-nos certos.
+      allow create: if (autenticado()
+          && request.auth.uid == uid
+          && !exists(caminho('users', uid))
+          && existsAfter(caminho('users', uid))
+          && getAfter(caminho('users', uid)).data.role == 'aluno'
+          && request.resource.data.keys().hasOnly(['nome'])
+          && request.resource.data.nome == getAfter(caminho('users', uid)).data.nome)
+        || (gestao() && nomeDaGestao(uid));
+      allow update: if gestao() && nomeDaGestao(uid);
+    }
+
     function minhaAtivacao(codigo) {
       return get(caminho('ativacoes', codigo)).data;
     }
@@ -178,7 +203,9 @@ service cloud.firestore {
 
     function definicoesValidas(d) {
       return d.keys().hasOnly(['nome', 'minAulas', 'minAvaliacoes', 'mediaMinima', 'horario', 'duracaoAula',
-                               'maxSeguidas', 'alteradoPor', 'alteradoEm'])
+                               'maxSeguidas', 'minTeoricas', 'teoricasPorHora', 'alteradoPor', 'alteradoEm'])
+        && (!('minTeoricas' in d) || (d.minTeoricas is int && d.minTeoricas >= 1 && d.minTeoricas <= 100))
+        && (!('teoricasPorHora' in d) || d.teoricasPorHora is bool)
         && (!('nome' in d) || (d.nome is string && d.nome.size() <= 80))
         && d.minAulas is int && d.minAulas >= 1 && d.minAulas <= 200
         && d.minAvaliacoes is int && d.minAvaliacoes >= 1 && d.minAvaliacoes <= 10
@@ -432,27 +459,104 @@ service cloud.firestore {
         && (d.blocos < 3 || existsAfter(caminho('marcacoes', d.instrutorId + '_' + string(d.inicio + 7200000))));
     }
 
+    // Exame de código: não ocupa a agenda de ninguém. O ID é codigo_alunoId_inicio.
+    function exameCodigoValido(d, id) {
+      return d.keys().hasOnly(['alunoId', 'tipo', 'inicio', 'criadoPor', 'criadoEm'])
+        && d.tipo == 'codigo'
+        && d.inicio is int
+        && d.inicio > request.time.toMillis()
+        && id == 'codigo_' + d.alunoId + '_' + string(d.inicio)
+        && d.criadoPor == eu()
+        && d.criadoEm is int
+        && utilizador(d.alunoId).role == 'aluno';
+    }
+
     match /exames/{id} {
       // O aluno do exame, o instrutor dele, a secretaria e o admin.
+      // Os códigos leem-nos todos os instrutores: a ficha conta os de quem foi às teóricas deles.
       allow read: if ativo() && (
         resource.data.alunoId == eu()
-        || resource.data.instrutorId == eu()
+        || resource.data.get('instrutorId', null) == eu()
+        || (resource.data.tipo == 'codigo' && temPerfil('instrutor'))
         || gestao()
       );
 
       // Só a secretaria e o admin marcam, registam o resultado e cancelam.
-      allow create: if gestao() && exameValido(request.resource.data, id);
+      allow create: if gestao()
+        && (exameValido(request.resource.data, id) || exameCodigoValido(request.resource.data, id));
 
       // O resultado só se regista depois da hora do exame.
+      // No código, o resultado sai das respostas erradas: até 3 em 30 é aprovado.
       allow update: if gestao()
-        && soMuda(['resultado', 'resultadoEm', 'resultadoPor'])
-        && request.resource.data.resultado in ['APROVADO', 'REPROVADO']
         && resource.data.inicio <= request.time.toMillis()
         && request.resource.data.resultadoPor == eu()
-        && request.resource.data.resultadoEm is int;
+        && request.resource.data.resultadoEm is int
+        && ((resource.data.tipo == 'pratico'
+            && soMuda(['resultado', 'resultadoEm', 'resultadoPor'])
+            && request.resource.data.resultado in ['APROVADO', 'REPROVADO'])
+          || (resource.data.tipo == 'codigo'
+            && soMuda(['resultado', 'erradas', 'resultadoEm', 'resultadoPor'])
+            && request.resource.data.erradas is int
+            && request.resource.data.erradas >= 0 && request.resource.data.erradas <= 30
+            && request.resource.data.resultado == (request.resource.data.erradas <= 3 ? 'APROVADO' : 'REPROVADO')));
 
       // Cancelar um exame que ainda não tem resultado.
       allow delete: if gestao() && !('resultado' in resource.data);
+    }
+
+    // Aulas teóricas
+
+    // O ID é o do primeiro bloco (instrutorId_inicio). Ocupa a agenda do instrutor que a dá.
+    function teoricaValida(d, id) {
+      return d.keys().hasOnly(['instrutorId', 'inicio', 'blocos', 'tema', 'sumario', 'presencas', 'criadoPor', 'criadoEm'])
+        && d.inicio is int
+        && d.inicio > request.time.toMillis()
+        && id == d.instrutorId + '_' + string(d.inicio)
+        && d.blocos is int && d.blocos >= 1 && d.blocos <= 3
+        && textoTeorica(d)
+        && d.presencas == []
+        && d.criadoPor == eu()
+        && d.criadoEm is int
+        && utilizador(d.instrutorId).role == 'instrutor'
+        && existsAfter(caminho('ocupacao', id))
+        && (d.blocos < 2 || existsAfter(caminho('ocupacao', d.instrutorId + '_' + string(d.inicio + 3600000))))
+        && (d.blocos < 3 || existsAfter(caminho('ocupacao', d.instrutorId + '_' + string(d.inicio + 7200000))));
+    }
+
+    function textoTeorica(d) {
+      return d.tema is string && d.tema.size() >= 1 && d.tema.size() <= 120
+        && (!('sumario' in d) || (d.sumario is string && d.sumario.size() <= 1000));
+    }
+
+    match /teoricas/{id} {
+      // Qualquer aluno pode ir a qualquer teórica, por isso todos os perfis ativos leem.
+      allow read: if ativo();
+
+      allow create: if gestao() && teoricaValida(request.resource.data, id);
+
+      // O instrutor da aula marca as presenças (só depois de começar) e escreve o sumário.
+      // A secretaria e o admin também podem mudar o tema.
+      allow update: if ativo()
+        && (resource.data.instrutorId == eu() || gestao())
+        && soMuda(gestao() ? ['tema', 'sumario', 'presencas'] : ['sumario', 'presencas'])
+        && textoTeorica(request.resource.data)
+        && request.resource.data.presencas is list
+        && request.resource.data.presencas.size() <= 200
+        && (request.resource.data.presencas == resource.data.presencas
+          || resource.data.inicio <= request.time.toMillis());
+
+      // Cancelar uma teórica que ainda não tem presenças.
+      allow delete: if gestao() && resource.data.presencas.size() == 0;
+    }
+
+    // Um bloco ocupado por uma teórica: a teórica existe no fim da escrita e o bloco está dentro dela.
+    function blocoDeTeorica(d, id) {
+      let t = getAfter(caminho('teoricas', d.teoricaId)).data;
+      return existsAfter(caminho('teoricas', d.teoricaId))
+        && id == d.instrutorId + '_' + string(d.inicio)
+        && t.instrutorId == d.instrutorId
+        && d.inicio >= t.inicio
+        && d.inicio < t.inicio + t.blocos * 3600000;
     }
 
     // Ocupação dos blocos: só instrutor e hora, sem o aluno.
@@ -465,17 +569,23 @@ service cloud.firestore {
         || gestao()
       );
 
-      // Criada e apagada sempre junto com a marcação do mesmo ID.
-      allow create: if ativo()
-        && !exists(caminho('marcacoes', id))
-        && existsAfter(caminho('marcacoes', id))
-        && request.resource.data.keys().hasOnly(['instrutorId', 'inicio'])
-        && request.resource.data.instrutorId == getAfter(caminho('marcacoes', id)).data.instrutorId
-        && request.resource.data.inicio == getAfter(caminho('marcacoes', id)).data.inicio;
+      // Criada e apagada sempre junto com a marcação do mesmo ID, ou com a teórica que ocupa o bloco.
+      allow create: if ativo() && (
+        (!exists(caminho('marcacoes', id))
+          && existsAfter(caminho('marcacoes', id))
+          && request.resource.data.keys().hasOnly(['instrutorId', 'inicio'])
+          && request.resource.data.instrutorId == getAfter(caminho('marcacoes', id)).data.instrutorId
+          && request.resource.data.inicio == getAfter(caminho('marcacoes', id)).data.inicio)
+        || (gestao()
+          && request.resource.data.keys().hasOnly(['instrutorId', 'inicio', 'teoricaId'])
+          && blocoDeTeorica(request.resource.data, id))
+      );
 
-      allow delete: if ativo()
-        && exists(caminho('marcacoes', id))
-        && !existsAfter(caminho('marcacoes', id));
+      allow delete: if ativo() && (
+        ('teoricaId' in resource.data
+          ? gestao() && !existsAfter(caminho('teoricas', resource.data.teoricaId))
+          : exists(caminho('marcacoes', id)) && !existsAfter(caminho('marcacoes', id)))
+      );
     }
 
     // Tudo o que não está acima é recusado.

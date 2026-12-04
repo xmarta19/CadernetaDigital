@@ -59,4 +59,13 @@ class DefinicoesEscolaTest {
         val facil = DefinicoesEscola(minAulas = 1, minAvaliacoes = 1, mediaMinima = 3.0)
         assertTrue(avaliarProntidao(listOf(aula), facil).pronto)
     }
+
+    @Test
+    fun teoricasPorHoraContamCadaHora() {
+        assertEquals(true, DefinicoesEscola.deValores(null, null, null, null, null, null, teoricasPorHora = true).teoricasPorHora)
+        assertEquals(false, DefinicoesEscola.deValores(null, null, null, null, null, null, teoricasPorHora = "sim").teoricasPorHora)
+        val teoricas = listOf(Teorica("t1", "i1", 0, 2, "A"), Teorica("t2", "i1", 0, 1, "B"))
+        assertEquals(2, contarTeoricas(teoricas, porHora = false))
+        assertEquals(3, contarTeoricas(teoricas, porHora = true))
+    }
 }

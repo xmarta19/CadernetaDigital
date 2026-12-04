@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import pt.cadernetadigital.app.data.EscolaFirestore
 import pt.cadernetadigital.app.data.ExamesFirestore
+import pt.cadernetadigital.app.data.TeoricasFirestore
 import pt.cadernetadigital.app.model.DefinicoesEscola
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -89,6 +90,7 @@ class AppContainer(context: Context) {
     }
     val marcacoesFirestore by lazy { MarcacoesFirestore(firestore) }
     val examesFirestore by lazy { ExamesFirestore(firestore) }
+    val teoricasFirestore by lazy { TeoricasFirestore(firestore) }
 
     private val online by lazy { OnlineLessonRepository(aulasFirestore, aulaDao, rede) }
     private val offline by lazy { OfflineLessonRepository(appContext, aulaDao) }

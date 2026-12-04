@@ -22,14 +22,18 @@ import pt.cadernetadigital.app.CadernetaApp
 import pt.cadernetadigital.app.data.HorarioOcupadoException
 import pt.cadernetadigital.app.model.Aula
 import pt.cadernetadigital.app.model.EstadoMarcacao
+import pt.cadernetadigital.app.model.HorarioEscola
 import pt.cadernetadigital.app.model.Exame
 import pt.cadernetadigital.app.model.Marcacao
 import pt.cadernetadigital.app.model.Prontidao
 import pt.cadernetadigital.app.model.ResultadoExame
+import pt.cadernetadigital.app.model.Teorica
+import pt.cadernetadigital.app.model.TipoExame
 import pt.cadernetadigital.app.model.Utilizador
 import pt.cadernetadigital.app.model.avaliarProntidao
 import pt.cadernetadigital.app.model.blocosSeguidos
 import pt.cadernetadigital.app.model.grupoSeguido
+import java.time.LocalDate
 import kotlin.time.Duration.Companion.seconds
 
 data class AlunoEstado(
@@ -42,8 +46,12 @@ data class AlunoEstado(
     val marcacoes: List<Marcacao> = emptyList(),
     /** Blocos ocupados na agenda do instrutor (sem saber de quem são). */
     val ocupados: Set<Long> = emptySet(),
-    /** Exames práticos do aluno, do mais antigo para o mais recente. */
+    /** Exames do aluno (código e prático), do mais antigo para o mais recente. */
     val exames: List<Exame> = emptyList(),
+    /** Teóricas de hoje em diante (qualquer aluno pode ir). */
+    val proximasTeoricas: List<Teorica> = emptyList(),
+    /** Teóricas a que o aluno foi. */
+    val minhasTeoricas: List<Teorica> = emptyList(),
     val erro: String? = null,
     val mensagem: String? = null,
 ) {
@@ -53,11 +61,16 @@ data class AlunoEstado(
             it.estado == EstadoMarcacao.MARCADA && it.exameId == null && it.inicio > System.currentTimeMillis()
         }
 
-    /** Exame prático ainda por fazer (ou à espera do resultado). */
-    val exameMarcado: Exame? get() = exames.lastOrNull { it.resultado == null }
+    /** Próximo exame (código ou prático) que ainda não acabou. */
+    val exameMarcado: Exame?
+        get() = exames.firstOrNull { it.resultado == null && it.fim > System.currentTimeMillis() }
 
     /** Exame prático em que o aluno foi aprovado, se já foi. */
-    val aprovado: Exame? get() = exames.firstOrNull { it.resultado == ResultadoExame.APROVADO }
+    val aprovado: Exame?
+        get() = exames.firstOrNull { it.tipo == TipoExame.PRATICO && it.resultado == ResultadoExame.APROVADO }
+
+    /** Exames de código, do mais antigo para o mais recente. */
+    val codigos: List<Exame> get() = exames.filter { it.tipo == TipoExame.CODIGO }
 
     /** Pedidos à espera de resposta. */
     val pedidos: List<Marcacao>
@@ -84,6 +97,14 @@ class AlunoViewModel(private val container: AppContainer) : ViewModel() {
         val exames = (uid?.let { container.examesFirestore.doAluno(it) } ?: flowOf(emptyList()))
             .catch { e -> Log.w("Aluno", "Exames", e); emit(emptyList()) }
             .onStart { emit(emptyList()) }
+        val hoje = LocalDate.now(HorarioEscola.ZONA).atStartOfDay(HorarioEscola.ZONA).toInstant().toEpochMilli()
+        val proximas = (if (uid != null) container.teoricasFirestore.aPartirDe(hoje) else flowOf(emptyList()))
+            .catch { e -> Log.w("Aluno", "Teóricas", e); emit(emptyList()) }
+            .onStart { emit(emptyList()) }
+        val minhas = (uid?.let { container.teoricasFirestore.doAluno(it) } ?: flowOf(emptyList()))
+            .catch { e -> Log.w("Aluno", "Presenças", e); emit(emptyList()) }
+            .onStart { emit(emptyList()) }
+        val extras = combine(exames, proximas, minhas, ::Triple)
 
         val principal = combine(aulas, container.definicoes) { lista, definicoes ->
             AlunoEstado(aluno, aCarregar = false, aulas = lista, prontidao = avaliarProntidao(lista, definicoes))
@@ -97,8 +118,8 @@ class AlunoViewModel(private val container: AppContainer) : ViewModel() {
                 emit(AlunoEstado(aluno, aCarregar = false, erro = texto))
             }
 
-        combine(principal, marcacoes, ocupados, exames, mensagem) { base, m, o, e, texto ->
-            base.copy(marcacoes = m, ocupados = o, exames = e, mensagem = texto)
+        combine(principal, marcacoes, ocupados, extras, mensagem) { base, m, o, (e, p, t), texto ->
+            base.copy(marcacoes = m, ocupados = o, exames = e, proximasTeoricas = p, minhasTeoricas = t, mensagem = texto)
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AlunoEstado(aluno))
     }
 

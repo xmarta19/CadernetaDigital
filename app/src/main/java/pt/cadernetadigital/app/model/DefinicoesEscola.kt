@@ -26,6 +26,10 @@ data class DefinicoesEscola(
     val duracaoAula: Int = DURACAO_AULA,
     /** Quantas aulas seguidas se podem marcar de uma vez (1 = não há aulas seguidas). */
     val maxSeguidas: Int = MAX_SEGUIDAS,
+    /** Aulas teóricas para ir ao exame de código. */
+    val minTeoricas: Int = MIN_TEORICAS,
+    /** Uma teórica de várias horas conta uma aula por hora (true) ou uma só (false). */
+    val teoricasPorHora: Boolean = false,
 ) {
     companion object {
         /** Segunda a sexta das 9h às 19h, sábado das 9h às 13h, domingo fechado. */
@@ -49,6 +53,8 @@ data class DefinicoesEscola(
             duracaoAula: Number?,
             maxSeguidas: Number?,
             nome: Any? = null,
+            minTeoricas: Number? = null,
+            teoricasPorHora: Any? = null,
         ): DefinicoesEscola {
             val padrao = DefinicoesEscola()
             val dias = horario?.mapNotNull { (chave, valor) ->
@@ -65,6 +71,8 @@ data class DefinicoesEscola(
                 horario = dias?.takeIf { it.isNotEmpty() } ?: padrao.horario,
                 duracaoAula = duracaoAula?.toInt()?.takeIf { duracaoAulaValida(it) } ?: padrao.duracaoAula,
                 maxSeguidas = maxSeguidas?.toInt()?.takeIf { it in 1..3 } ?: padrao.maxSeguidas,
+                minTeoricas = minTeoricas?.toInt()?.takeIf { it in 1..100 } ?: padrao.minTeoricas,
+                teoricasPorHora = teoricasPorHora as? Boolean ?: padrao.teoricasPorHora,
             )
         }
     }

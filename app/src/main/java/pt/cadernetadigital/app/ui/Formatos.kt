@@ -1,6 +1,7 @@
 package pt.cadernetadigital.app.ui
 
 import pt.cadernetadigital.app.model.HorarioEscola
+import pt.cadernetadigital.app.model.Teorica
 import java.time.Instant
 import java.time.ZonedDateTime
 
@@ -28,3 +29,9 @@ fun iniciais(nome: String): String =
         .let { partes -> listOfNotNull(partes.firstOrNull(), partes.drop(1).lastOrNull()) }
         .joinToString("") { it.first().uppercase() }
         .ifEmpty { "?" }
+
+/** "Ter, 8 dez, 10:00 - 11:00" */
+fun horarioTeorica(t: Teorica): String {
+    val h = local(t.inicio).hour
+    return "${dataCurta(t.inicio)}, %02d:00 - %02d:00".format(h, (h + t.blocos) % 24)
+}

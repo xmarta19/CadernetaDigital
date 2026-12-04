@@ -1,37 +1,54 @@
-// Exames práticos: marcar, registar o resultado e cancelar. Só a secretaria e o admin.
-// O exame ocupa blocos da agenda do instrutor do aluno, que o acompanha.
-import { dados, alunos, nomeDe, avisar, mensagemDeErro, estaAtivo, definicoes, examesPorRegistar } from "../app.js";
-import { marcarExame, cancelarExame, registarResultado } from "../acoes.js";
-import { esc, dataCurta, horasDoDia, inicioDoBloco } from "../util.js";
+// Exames de código e práticos: marcar, registar o resultado e cancelar. Só a secretaria e o admin.
+// O prático ocupa blocos da agenda do instrutor do aluno, que o acompanha. O código não ocupa ninguém.
+import {
+  dados, alunos, nomeDe, avisar, mensagemDeErro, estaAtivo, definicoes, examesPorRegistar,
+  praticos, codigos, numTeoricas, codigoAprovado,
+} from "../app.js";
+import {
+  marcarExame, cancelarExame, registarResultado, marcarExameCodigo, cancelarExameCodigo, registarCodigo,
+} from "../acoes.js";
+import { esc, dataCurta, dataEHora, horasDoDia, inicioDoBloco, lerDia, dataIso, MAX_ERRADAS } from "../util.js";
 
 const HORA_MS = 3_600_000;
 const hh = (h) => `${String(h).padStart(2, "0")}:00`;
+const eCodigo = (e) => e.tipo === "codigo";
 
-/** "Qui, 17 dez, 10:00 - 12:00" */
+/** "Qui, 17 dez, 10:00 - 12:00" no prático, "Qui, 17 dez, 10:00" no código. */
 export function horarioExame(e) {
+  if (eCodigo(e)) return dataEHora(e.inicio);
   const h = new Date(e.inicio).getHours();
-  return `${dataCurta(e.inicio)}, ${hh(h)} - ${hh(h + e.blocos)}`;
+  return `${dataCurta(e.inicio)}, ${hh(h)} - ${hh((h + e.blocos) % 24)}`;
 }
 
-/** Número da tentativa: quantos exames o aluno tem até este, incluído. */
+/** Número da tentativa: quantos exames do mesmo tipo o aluno tem até este, incluído. */
 export function tentativa(e) {
-  return dados.exames.filter((x) => x.alunoId === e.alunoId && x.inicio <= e.inicio).length;
+  return dados.exames.filter((x) => x.alunoId === e.alunoId && x.tipo === e.tipo && x.inicio <= e.inicio).length;
 }
 
-const aprovado = (alunoId) => dados.exames.some((e) => e.alunoId === alunoId && e.resultado === "APROVADO");
-const temExameMarcado = (alunoId) => dados.exames.some((e) => e.alunoId === alunoId && !e.resultado);
+const aprovado = (alunoId) => praticos().some((e) => e.alunoId === alunoId && e.resultado === "APROVADO");
+const temPraticoMarcado = (alunoId) => praticos().some((e) => e.alunoId === alunoId && !e.resultado);
+const temCodigoMarcado = (alunoId) => codigos().some((e) => e.alunoId === alunoId && !e.resultado);
+
+function textoResultado(e) {
+  const r = e.resultado === "APROVADO" ? "Aprovado" : "Reprovado";
+  return eCodigo(e) ? `${r}, ${e.erradas} ${e.erradas === 1 ? "errada" : "erradas"}` : r;
+}
 
 export function paginaExames(raiz) {
   const agora = Date.now();
   const porRegistar = examesPorRegistar();
   const marcados = dados.exames.filter((e) => !e.resultado && e.inicio > agora).sort((a, b) => a.inicio - b.inicio);
   const resultados = dados.exames.filter((e) => e.resultado).sort((a, b) => b.inicio - a.inicio);
-  const com = (e) => `${esc(horarioExame(e))}, com ${esc(nomeDe(e.instrutorId))}`;
+  const onde = (e) => eCodigo(e) ? `Código, ${esc(horarioExame(e))}` : `Prático, ${esc(horarioExame(e))}, com ${esc(nomeDe(e.instrutorId))}`;
+  const nTentativa = (e) => (tentativa(e) > 1 ? `, ${tentativa(e)}.ª tentativa` : "");
 
   raiz.innerHTML = `
     <div class="cabecalho">
-      <div><h1>Exames</h1><p class="sub">Exames práticos</p></div>
-      <div class="acoes"><button class="botao principal" id="marcar-exame" type="button">Marcar exame prático</button></div>
+      <div><h1>Exames</h1><p class="sub">Código e prático</p></div>
+      <div class="acoes">
+        <button class="botao secundario" id="marcar-codigo" type="button">Marcar código</button>
+        <button class="botao principal" id="marcar-exame" type="button">Marcar exame prático</button>
+      </div>
     </div>
 
     ${porRegistar.length ? `
@@ -39,11 +56,19 @@ export function paginaExames(raiz) {
       <h2>Resultados por registar</h2>
       ${porRegistar.map((e) => `
         <div class="linha-exame">
-          <div><strong>${esc(nomeDe(e.alunoId))}</strong><span class="nota">${com(e)}</span></div>
+          <div><strong>${esc(nomeDe(e.alunoId))}</strong><span class="nota">${onde(e)}</span></div>
+          ${eCodigo(e) ? `
+          <div class="botoes">
+            <label class="nota" for="erradas-${esc(e.id)}">Erradas</label>
+            <input class="erradas" id="erradas-${esc(e.id)}" type="number" min="0" max="30" step="1" inputmode="numeric">
+            <button class="botao pequeno" type="button" data-codigo="${esc(e.id)}">Registar</button>
+            <button class="botao discreto pequeno" type="button" data-cancelar-exame="${esc(e.id)}">Cancelar</button>
+          </div>` : `
           <div class="botoes">
             <button class="botao pequeno" type="button" data-resultado="APROVADO" data-exame="${esc(e.id)}">Aprovado</button>
             <button class="botao secundario pequeno" type="button" data-resultado="REPROVADO" data-exame="${esc(e.id)}">Reprovado</button>
-          </div>
+            <button class="botao discreto pequeno" type="button" data-cancelar-exame="${esc(e.id)}">Cancelar</button>
+          </div>`}
         </div>`).join("")}
     </section>` : ""}
 
@@ -51,7 +76,7 @@ export function paginaExames(raiz) {
       <h2>Marcados</h2>
       ${marcados.length === 0 ? `<p class="nota">Sem exames marcados.</p>` : marcados.map((e) => `
         <div class="linha-exame">
-          <div><strong>${esc(nomeDe(e.alunoId))}</strong><span class="nota">${com(e)}${tentativa(e) > 1 ? `, ${tentativa(e)}.ª tentativa` : ""}</span></div>
+          <div><strong>${esc(nomeDe(e.alunoId))}</strong><span class="nota">${onde(e)}${nTentativa(e)}</span></div>
           <button class="botao discreto pequeno" type="button" data-cancelar-exame="${esc(e.id)}">Cancelar</button>
         </div>`).join("")}
     </section>
@@ -60,15 +85,15 @@ export function paginaExames(raiz) {
       <h2 style="padding: 16px 18px 0">Resultados</h2>
       <div class="tabela-caixa">
         <table>
-          <thead><tr><th>Data</th><th>Aluno</th><th>Instrutor</th><th>Tentativa</th><th>Resultado</th></tr></thead>
+          <thead><tr><th>Data</th><th>Aluno</th><th>Exame</th><th>Tentativa</th><th>Resultado</th></tr></thead>
           <tbody>
             ${resultados.length === 0 ? `<tr><td colspan="5" class="nota">Ainda sem resultados.</td></tr>` : resultados.map((e) => `
               <tr>
                 <td>${esc(dataCurta(e.inicio))}</td>
                 <td>${esc(nomeDe(e.alunoId))}</td>
-                <td>${esc(nomeDe(e.instrutorId))}</td>
+                <td>${eCodigo(e) ? "Código" : `Prático, com ${esc(nomeDe(e.instrutorId))}`}</td>
                 <td>${tentativa(e)}.ª</td>
-                <td><span class="chip ${e.resultado === "APROVADO" ? "forte" : "aviso"}">${e.resultado === "APROVADO" ? "Aprovado" : "Reprovado"}</span></td>
+                <td><span class="chip ${e.resultado === "APROVADO" ? "forte" : "aviso"}">${esc(textoResultado(e))}</span></td>
               </tr>`).join("")}
           </tbody>
         </table>
@@ -76,6 +101,7 @@ export function paginaExames(raiz) {
     </section>`;
 
   raiz.querySelector("#marcar-exame").addEventListener("click", () => abrirMarcarExame());
+  raiz.querySelector("#marcar-codigo").addEventListener("click", () => abrirMarcarCodigo());
 
   raiz.querySelectorAll("[data-resultado]").forEach((b) =>
     b.addEventListener("click", async () => {
@@ -86,6 +112,21 @@ export function paginaExames(raiz) {
       await executar(() => registarResultado(e.id, b.dataset.resultado), "Resultado registado");
     }));
 
+  raiz.querySelectorAll("[data-codigo]").forEach((b) =>
+    b.addEventListener("click", async () => {
+      const e = dados.exames.find((x) => x.id === b.dataset.codigo);
+      const campo = raiz.querySelector(`#erradas-${CSS.escape(b.dataset.codigo)}`);
+      const erradas = Number(campo.value);
+      if (!e || campo.value === "" || !Number.isInteger(erradas) || erradas < 0 || erradas > 30) {
+        avisar("Escreve quantas respostas errou, de 0 a 30.");
+        campo.focus();
+        return;
+      }
+      const texto = erradas <= MAX_ERRADAS ? "aprovado" : "reprovado";
+      if (!confirm(`${nomeDe(e.alunoId)}: ${erradas} ${erradas === 1 ? "errada" : "erradas"}. Resultado: ${texto}. Registar?`)) return;
+      await executar(() => registarCodigo(e.id, erradas), "Resultado registado");
+    }));
+
   raiz.querySelectorAll("[data-cancelar-exame]").forEach((b) =>
     b.addEventListener("click", () => perguntarCancelar(b.dataset.cancelarExame)));
 }
@@ -94,7 +135,13 @@ export function paginaExames(raiz) {
 export async function perguntarCancelar(exameId) {
   const e = dados.exames.find((x) => x.id === exameId);
   if (!e) return;
-  if (!confirm(`Cancelar o exame de ${nomeDe(e.alunoId)} (${horarioExame(e)})? As horas ficam livres na agenda de ${nomeDe(e.instrutorId)}.`)) return;
+  if (eCodigo(e)) {
+    if (!confirm(`Cancelar o código de ${nomeDe(e.alunoId)} (${horarioExame(e)})?`)) return;
+    await executar(() => cancelarExameCodigo(e), "Exame cancelado");
+    return;
+  }
+  const livres = e.inicio > Date.now() ? ` As horas ficam livres na agenda de ${nomeDe(e.instrutorId)}.` : "";
+  if (!confirm(`Cancelar o exame de ${nomeDe(e.alunoId)} (${horarioExame(e)})?${livres}`)) return;
   await executar(() => cancelarExame(e), "Exame cancelado");
 }
 
@@ -108,39 +155,39 @@ async function executar(acao, sucesso) {
   }
 }
 
+/** Blocos ocupados na agenda de um instrutor: marcações e teóricas. */
+function ocupados(instrutorId) {
+  const s = new Set(dados.marcacoes.filter((m) => m.instrutorId === instrutorId).map((m) => m.inicio));
+  for (const t of dados.teoricas.filter((x) => x.instrutorId === instrutorId)) {
+    for (let k = 0; k < t.blocos; k++) s.add(t.inicio + k * HORA_MS);
+  }
+  return s;
+}
+
 /** Horas do dia em que o exame cabe: [blocos] horas seguidas, livres na agenda do instrutor e ainda por vir. */
 function horasLivres(instrutorId, dia, blocos) {
   const horas = horasDoDia(dia, definicoes().horario);
-  const ocupados = new Set(dados.marcacoes.filter((m) => m.instrutorId === instrutorId).map((m) => m.inicio));
+  const ocupado = ocupados(instrutorId);
   const agora = Date.now();
   return horas.filter((h) => {
     const inicio = inicioDoBloco(dia, h);
     return inicio > agora && Array.from({ length: blocos }, (_, k) => k).every((k) =>
-      horas.includes(h + k) && !ocupados.has(inicio + k * HORA_MS));
+      horas.includes(h + k) && !ocupado.has(inicio + k * HORA_MS));
   });
-}
-
-/** Data do campo de data (AAAA-MM-DD) na hora local. */
-function lerDia(valor) {
-  const [a, m, d] = valor.split("-").map(Number);
-  return new Date(a, m - 1, d);
-}
-
-function dataIso(d) {
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
 /** Janela para marcar um exame prático. Fica fora do #app para não desaparecer quando os dados mudam. */
 function abrirMarcarExame() {
   const resumos = new Map(dados.resumos.map((r) => [r.id, r]));
-  const lista = alunos().filter((a) => estaAtivo(a) && a.instrutorId && !aprovado(a.id) && !temExameMarcado(a.id));
+  // Só vai ao prático quem já tem o código aprovado.
+  const lista = alunos().filter((a) => estaAtivo(a) && a.instrutorId && codigoAprovado(a.id) && !aprovado(a.id) && !temPraticoMarcado(a.id));
   const amanha = new Date();
   amanha.setDate(amanha.getDate() + 1);
   const janela = document.createElement("dialog");
   janela.innerHTML = `
     <form method="dialog">
       <h2>Marcar exame prático</h2>
-      ${lista.length === 0 ? `<p class="nota">Todos os alunos já têm exame marcado ou foram aprovados.</p>` : `
+      ${lista.length === 0 ? `<p class="nota">Nenhum aluno pode ir ao prático agora: é preciso ter o código aprovado e não ter já um prático marcado.</p>` : `
       <label class="campo">Aluno
         <select id="ex-aluno">${lista.map((a) => `<option value="${esc(a.id)}">${esc(a.nome)}</option>`).join("")}</select>
       </label>
@@ -167,7 +214,7 @@ function abrirMarcarExame() {
     if (!lista.length) return;
     const aluno = lista.find((a) => a.id === campo("#ex-aluno").value);
     const pronto = resumos.get(aluno.id)?.pronto;
-    const anteriores = dados.exames.filter((e) => e.alunoId === aluno.id).length;
+    const anteriores = praticos().filter((e) => e.alunoId === aluno.id).length;
     campo("#ex-info").textContent = [
       `Com ${nomeDe(aluno.instrutorId)}`,
       anteriores ? `${anteriores + 1}.ª tentativa` : null,
@@ -193,6 +240,71 @@ function abrirMarcarExame() {
       const blocos = Number(campo("#ex-blocos").value);
       const inicio = inicioDoBloco(lerDia(campo("#ex-dia").value), hora);
       await executar(() => marcarExame(aluno.id, aluno.instrutorId, inicio, blocos), "Exame marcado");
+    }
+    janela.remove();
+  });
+  janela.showModal();
+}
+
+/** Janela para marcar um exame de código: aluno, dia e hora. */
+function abrirMarcarCodigo() {
+  const lista = alunos().filter((a) => estaAtivo(a) && !codigoAprovado(a.id) && !temCodigoMarcado(a.id));
+  const minimo = definicoes().minTeoricas;
+  const amanha = new Date();
+  amanha.setDate(amanha.getDate() + 1);
+  const janela = document.createElement("dialog");
+  janela.innerHTML = `
+    <form method="dialog">
+      <h2>Marcar exame de código</h2>
+      ${lista.length === 0 ? `<p class="nota">Todos os alunos já têm o código marcado ou aprovado.</p>` : `
+      <label class="campo">Aluno
+        <select id="co-aluno">${lista.map((a) => `<option value="${esc(a.id)}">${esc(a.nome)}</option>`).join("")}</select>
+      </label>
+      <p class="nota" id="co-info"></p>
+      <div class="campos-linha">
+        <label class="campo">Dia <input id="co-dia" type="date" min="${dataIso(new Date())}" value="${dataIso(amanha)}"></label>
+        <label class="campo">Hora <input id="co-hora" type="time" step="900" value="10:00"></label>
+      </div>
+      <p class="erro" id="co-erro" role="alert" hidden></p>`}
+      <div class="botoes">
+        <button class="botao secundario" value="cancelar">Cancelar</button>
+        ${lista.length ? `<button class="botao" value="marcar" id="co-marcar">Marcar</button>` : ""}
+      </div>
+    </form>`;
+  document.body.appendChild(janela);
+
+  const campo = (id) => janela.querySelector(id);
+  const inicioEscolhido = () => {
+    const [h, m] = campo("#co-hora").value.split(":").map(Number);
+    const d = lerDia(campo("#co-dia").value);
+    d.setHours(h, m, 0, 0);
+    return d.getTime();
+  };
+  const atualizar = () => {
+    const aluno = lista.find((a) => a.id === campo("#co-aluno").value);
+    const feitas = numTeoricas(aluno.id);
+    const anteriores = codigos().filter((e) => e.alunoId === aluno.id).length;
+    campo("#co-info").textContent = [
+      `${feitas} de ${minimo} teóricas`,
+      anteriores ? `${anteriores + 1}.ª tentativa` : null,
+    ].filter(Boolean).join(", ") + ".";
+    campo("#co-info").style.color = feitas >= minimo ? "" : "var(--laranja-texto)";
+  };
+  if (lista.length) {
+    campo("#co-aluno").addEventListener("change", atualizar);
+    atualizar();
+    campo("#co-marcar").addEventListener("click", (ev) => {
+      const ok = campo("#co-dia").value && campo("#co-hora").value && inicioEscolhido() > Date.now();
+      campo("#co-erro").textContent = ok ? "" : "Escolhe um dia e uma hora que ainda não passaram.";
+      campo("#co-erro").hidden = ok;
+      if (!ok) ev.preventDefault();
+    });
+  }
+
+  janela.addEventListener("close", async () => {
+    if (janela.returnValue === "marcar" && lista.length) {
+      const aluno = lista.find((a) => a.id === campo("#co-aluno").value);
+      await executar(() => marcarExameCodigo(aluno.id, inicioEscolhido()), "Código marcado");
     }
     janela.remove();
   });

@@ -202,6 +202,9 @@ button.bloco:hover { border-color: var(--verde); color: var(--verde); }
 .bloco.pedida { background: var(--laranja-claro); color: var(--laranja-texto); border: 1px dashed var(--laranja-borda); }
 .bloco.realizada { background: var(--variante); color: var(--texto-corpo); }
 .bloco.exame { background: var(--superficie); color: var(--laranja-texto); border: 1.5px solid var(--laranja); }
+.bloco.teorica { background: var(--superficie); color: var(--verde-escuro); border: 1.5px solid var(--verde); text-decoration: none; overflow: hidden; }
+/* O tema fica numa linha, para as horas terem todas a mesma altura (o tema inteiro está no title). */
+.bloco.teorica .tema { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* Já passou: cinzento claro e sem contorno, para não parecer livre */
 .bloco.passado { background: #f4f5f3; border: 1px solid #f4f5f3; }
 /* Livre: ao passar o rato mostra que se pode marcar */
@@ -220,13 +223,19 @@ button.bloco[data-livre]:hover::after, button.bloco[data-livre]:focus-visible::a
 /* Janela para criar marcações e convites */
 /* Exames */
 .linha-exame { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px 16px; padding: 12px 0; border-top: 1px solid var(--contorno); }
-.cartao > h2 + .linha-exame { border-top: 0; padding-top: 0; }
+.cartao > h2 + .linha-exame, .cartao > .linha-exame:first-child { border-top: 0; padding-top: 0; }
+/* O texto ocupa o espaço que sobra e parte dentro dele; os botões ficam sempre à direita, centrados. */
+.linha-exame > div:first-child { flex: 1 1 280px; min-width: 0; }
 .linha-exame .nota { display: block; margin-top: 2px; }
-.linha-exame .botoes { display: flex; gap: 8px; }
+.linha-exame .botoes { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+.linha-exame input.erradas { width: 64px; }
+.campo-check { display: flex; align-items: center; gap: 8px; margin: 4px 0 6px; font-weight: 500; }
+.campo-check input { width: 18px; height: 18px; accent-color: var(--verde); }
 
 dialog { border: 0; border-radius: var(--raio); padding: 24px; width: min(440px, 92vw); }
 dialog::backdrop { background: rgba(11, 15, 20, 0.4); }
 dialog form { display: flex; flex-direction: column; gap: 14px; }
+dialog form p { margin: 0; }
 dialog .botoes { display: flex; justify-content: flex-end; gap: 8px; }
 
 /* Mensagem curta no canto */
@@ -241,6 +250,8 @@ dialog .botoes { display: flex; justify-content: flex-end; gap: 8px; }
   .menu nav { flex-direction: row; flex-wrap: wrap; }
   .quem { margin-top: 0; }
   .conteudo { padding: 18px; }
+  /* Nas linhas, os botões passam para baixo: o texto do botão discreto alinha com o nome por cima. */
+  .linha-exame > .botao.discreto { margin-left: -14px; }
 }
 
 /* Resumo: lista do que há para fazer e números da semana numa só linha */
@@ -250,7 +261,8 @@ dialog .botoes { display: flex; justify-content: flex-end; gap: 8px; }
   padding: 12px 14px; border-radius: 10px; background: var(--laranja-claro); color: var(--laranja-texto); text-decoration: none;
 }
 .tarefas a:hover { outline: 2px solid var(--laranja); }
-.tarefas small { display: block; color: #6b3a0b; }
+.tarefas strong { display: block; text-wrap: balance; }
+.tarefas small { display: block; color: #6b3a0b; text-wrap: pretty; }
 .numeros-semana { display: flex; flex-wrap: wrap; gap: 8px 28px; margin: 0; }
 .numeros-semana div { display: flex; align-items: baseline; gap: 8px; }
 .numeros-semana dt { color: var(--texto-2); font-size: 13px; order: 2; }

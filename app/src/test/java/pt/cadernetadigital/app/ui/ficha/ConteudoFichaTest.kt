@@ -2,7 +2,6 @@ package pt.cadernetadigital.app.ui.ficha
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import pt.cadernetadigital.app.model.Aula
@@ -10,6 +9,8 @@ import pt.cadernetadigital.app.model.DefinicoesEscola
 import pt.cadernetadigital.app.model.Exame
 import pt.cadernetadigital.app.model.Perfil
 import pt.cadernetadigital.app.model.ResultadoExame
+import pt.cadernetadigital.app.model.Teorica
+import pt.cadernetadigital.app.model.TipoExame
 import pt.cadernetadigital.app.model.Utilizador
 import pt.cadernetadigital.app.model.avaliarProntidao
 
@@ -63,28 +64,16 @@ class ConteudoFichaTest {
     }
 
     @Test
-    fun aulasAteFicarPronto() {
-        val tudo5 = (1..12).associateWith { 5 }
-        val aulas = listOf(aula(5, mapOf(6 to 2)), aula(4, tudo5), aula(3, tudo5), aula(2, tudo5))
-        assertEquals(3, aulasAtePronto(aulas, regras))
-        assertNull(aulasAtePronto(aulas.take(1), regras))
-    }
-
-    @Test
     fun fichaDoInstrutorSoTemTotais() {
         val tudo5 = (1..12).associateWith { 5 }
         val ana = listOf(aula(40, mapOf(6 to 2, 11 to 3)), aula(10, tudo5), aula(5, tudo5, instrutorId = "outro"))
-        val alunos = listOf(AlunoNaFicha("Ana Ribeiro", ana, avaliarProntidao(ana, regras)))
-        val blocos = conteudoFichaInstrutor(instrutor, "marta@escola.pt", "Escola Avenida", alunos, regras, agora)
+        val blocos = conteudoFichaInstrutor(instrutor, listOf(AlunoNaFicha("a1", ana)), agora)
 
         val numeros = blocos.filterIsInstance<Bloco.Numeros>().single().itens
-        assertEquals("1" to "aluno", numeros[0])
-        assertEquals("2" to "aulas práticas dadas", numeros[1])
-        assertEquals("1" to "prontos para exame", numeros[2])
-        assertTrue(Bloco.Campo("Nota média no início", "4,6") in blocos)
-        assertTrue(Bloco.Campo("Rotundas", "+3,0") in blocos)
-        assertTrue((blocos.first() as Bloco.Cabecalho).contexto.endsWith("marta@escola.pt"))
-        assertFalse(blocos.any { it.toString().contains("Ana Ribeiro") })
+        assertEquals(listOf("1" to "aluno", "2" to "aulas práticas dadas", "0" to "aulas teóricas dadas"), numeros)
+        assertTrue((blocos.first() as Bloco.Cabecalho).contexto.startsWith("desde "))
+        assertFalse(blocos.any { it.toString().contains("@") })
+        assertFalse(blocos.any { it.toString().contains("a1") })
     }
 
     @Test
@@ -104,8 +93,8 @@ class ConteudoFichaTest {
         val blocos = conteudoFichaAluno(aluno, "", emptyList(), avaliarProntidao(emptyList()), agora, exames)
         assertEquals("Aprovado no exame prático", (blocos[1] as Bloco.Destaque).titulo)
         val campos = blocos.filterIsInstance<Bloco.Campo>()
-        assertTrue(campos.any { it.etiqueta.startsWith("1.ª tentativa") && it.fim == "reprovado" })
-        assertTrue(campos.any { it.etiqueta.startsWith("2.ª tentativa") && it.valor == "aprovado" })
+        assertTrue(campos.any { it.etiqueta.startsWith("Prático, 1.ª tentativa") && it.fim == "reprovado" })
+        assertTrue(campos.any { it.etiqueta.startsWith("Prático, 2.ª tentativa") && it.valor == "aprovado" })
 
         val marcado = conteudoFichaAluno(aluno, "", emptyList(), avaliarProntidao(emptyList()), agora, listOf(exame("e3", -2, null)))
         assertTrue(marcado.filterIsInstance<Bloco.Campo>().any { it.valor == "marcado" })
@@ -119,9 +108,65 @@ class ConteudoFichaTest {
             exame("e3", 8, ResultadoExame.APROVADO, alunoId = "a2"),
             exame("e4", -3, null, alunoId = "a3"),
         )
-        val blocos = conteudoFichaInstrutor(instrutor, null, "", emptyList(), regras, agora, exames)
+        val aulas = listOf(aula(40, mapOf(6 to 3)), aula(35, mapOf(6 to 3)), aula(20, mapOf(6 to 3)))
+        val blocos = conteudoFichaInstrutor(instrutor, listOf(AlunoNaFicha("a1", aulas)), agora, exames)
+        assertTrue(Bloco.Seccao("Exame prático") in blocos)
         assertTrue(Bloco.Campo("Alunos aprovados", "2") in blocos)
         assertTrue(Bloco.Campo("Exames reprovados", "1") in blocos)
         assertTrue(Bloco.Campo("Aprovados à primeira", "1 de 2") in blocos)
+        // A Ana teve 2 aulas antes do primeiro exame (há 30 dias).
+        assertTrue(Bloco.Campo("Aulas até ao primeiro exame, em média", "2") in blocos)
+        assertFalse(Bloco.Seccao("Exame de código") in blocos)
+    }
+
+    @Test
+    fun fichaDoAlunoComCodigoETeoricas() {
+        val codigo = Exame("c1", "a1", null, agora - 30 * dia, 1, ResultadoExame.APROVADO, TipoExame.CODIGO, erradas = 2)
+        val blocos = conteudoFichaAluno(aluno, "", emptyList(), avaliarProntidao(emptyList()), agora, listOf(codigo), teoricas = 12, minTeoricas = 28)
+        assertTrue((blocos[2] as Bloco.Numeros).itens.contains("12 de 28" to "aulas teóricas"))
+        assertTrue(blocos.filterIsInstance<Bloco.Campo>().any { it.etiqueta.startsWith("Código, 1.ª tentativa") && it.valor == "aprovado, 2 erradas" })
+        // O código aprovado não conta como aprovação no prático.
+        assertFalse((blocos[1] as Bloco.Destaque).titulo.startsWith("Aprovado"))
+    }
+
+    @Test
+    fun fichaDoInstrutorContaTeoricasDadas() {
+        val teoricas = listOf(
+            Teorica("t1", "i1", agora - 2 * dia, 1, "Tema 1", presencas = listOf("a1")),
+            Teorica("t2", "i1", agora + 2 * dia, 1, "Tema 2"),
+            Teorica("t3", "outro", agora - dia, 1, "Tema 3", presencas = listOf("a1")),
+            // Sem alunos e a decorrer: não contam.
+            Teorica("t4", "i1", agora - 3 * dia, 1, "Tema 4"),
+            Teorica("t5", "i1", agora - 60_000, 1, "Tema 5", presencas = listOf("a1")),
+        )
+        val blocos = conteudoFichaInstrutor(instrutor, emptyList(), agora, teoricas = teoricas)
+        assertTrue((blocos[1] as Bloco.Numeros).itens.contains("1" to "aulas teóricas dadas"))
+        assertEquals(1, (blocos.last() as Bloco.Barras).itens.sumOf { it.second })
+        val porHora = conteudoFichaInstrutor(instrutor, emptyList(), agora, teoricas = teoricas.map { it.copy(blocos = 2) }, teoricasPorHora = true)
+        assertTrue((porHora[1] as Bloco.Numeros).itens.contains("2" to "aulas teóricas dadas"))
+    }
+
+    @Test
+    fun fichaDoInstrutorContaCodigoDeQuemFoiAsTeoricas() {
+        val teoricas = listOf(
+            Teorica("t1", "i1", agora - 60 * dia, 1, "Tema 1", presencas = listOf("a1", "a2")),
+            Teorica("t2", "outro", agora - 50 * dia, 1, "Tema 2", presencas = listOf("a3")),
+        )
+        fun codigo(id: String, aluno: String, dias: Int, erradas: Int) = Exame(
+            id, aluno, null, agora - dias * dia, 1,
+            if (erradas <= 3) ResultadoExame.APROVADO else ResultadoExame.REPROVADO, TipoExame.CODIGO, erradas,
+        )
+        val exames = listOf(
+            codigo("c1", "a1", 30, 6), codigo("c2", "a1", 20, 2), codigo("c3", "a2", 25, 1),
+            // Não foi às teóricas da Marta: não conta.
+            codigo("c4", "a3", 10, 0),
+        )
+        val blocos = conteudoFichaInstrutor(instrutor, emptyList(), agora, exames, teoricas)
+        assertTrue(Bloco.Seccao("Exame de código") in blocos)
+        assertTrue(Bloco.Campo("Alunos aprovados", "2") in blocos)
+        assertTrue(Bloco.Campo("Exames reprovados", "1") in blocos)
+        assertTrue(Bloco.Campo("Aprovados à primeira", "1 de 2") in blocos)
+        assertTrue(Bloco.Campo("Respostas erradas, em média", "3,0") in blocos)
+        assertTrue(blocos.any { it is Bloco.Campo && it.etiqueta == "Exames por mês, em média" })
     }
 }

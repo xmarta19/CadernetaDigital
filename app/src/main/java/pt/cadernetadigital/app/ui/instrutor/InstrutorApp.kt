@@ -3,7 +3,6 @@ package pt.cadernetadigital.app.ui.instrutor
 import pt.cadernetadigital.app.ui.theme.FormaBotao
 import android.content.Context
 import android.widget.Toast
-import pt.cadernetadigital.app.CadernetaApp
 import pt.cadernetadigital.app.ui.ficha.AlunoNaFicha
 import pt.cadernetadigital.app.ui.ficha.BotaoFicha
 import pt.cadernetadigital.app.ui.ficha.FichaPdf
@@ -69,6 +68,9 @@ private object RotasInstrutor {
     const val FICHA = "ficha/{alunoId}"
     const val REGISTAR = "registar/{alunoId}?marcacao={marcacao}&inicio={inicio}&aulas={aulas}"
     const val MARCAR = "marcar?aluno={aluno}&inicio={inicio}"
+    const val TEORICA = "teorica/{id}"
+
+    fun teorica(id: String) = "teorica/$id"
 
     fun ficha(alunoId: String) = "ficha/$alunoId"
     /** [aulas]: quantas aulas seguidas estão marcadas a partir de [marcacao] (contam todas num só registo). */
@@ -88,7 +90,6 @@ fun InstrutorApp(aoSair: () -> Unit) {
     // Fica aqui (fora do NavHost) para o separador aberto se manter ao ir à ficha ou ao registo e voltar.
     val paginas = rememberPagerState { 3 }
     val contexto = LocalContext.current
-    val container = (contexto.applicationContext as CadernetaApp).container
     var porCancelar by remember { mutableStateOf<Marcacao?>(null) }
 
     // Mensagens curtas depois das ações na agenda ("Aula marcada", "Sem internet"...).
@@ -138,6 +139,7 @@ fun InstrutorApp(aoSair: () -> Unit) {
                             },
                             aoAceitar = instrutorVm::aceitar,
                             aoCancelar = { porCancelar = it },
+                            aoAbrirTeorica = { nav.navigate(RotasInstrutor.teorica(it)) },
                         )
                         1 -> AlunosScreen(estado, aoAbrirAluno = { nav.navigate(RotasInstrutor.ficha(it)) })
                         else -> DefinicoesScreen(
@@ -148,12 +150,11 @@ fun InstrutorApp(aoSair: () -> Unit) {
                                 val instrutor = checkNotNull(estado.instrutor) { "Sem instrutor" }
                                 val blocos = conteudoFichaInstrutor(
                                     instrutor,
-                                    container.authRepository.contaAtual?.email,
-                                    definicoes.nome,
-                                    estado.alunos.map { AlunoNaFicha(it.aluno.nome, it.aulas, it.prontidao) },
-                                    definicoes,
+                                    estado.alunos.map { AlunoNaFicha(it.aluno.uid, it.aulas) },
                                     System.currentTimeMillis(),
                                     estado.exames,
+                                    estado.teoricas,
+                                    definicoes.teoricasPorHora,
                                 )
                                 FichaPdf.gerar(ctx, blocos, "ficha-instrutor.pdf")
                             },
@@ -174,6 +175,20 @@ fun InstrutorApp(aoSair: () -> Unit) {
                     inicioInicial = entrada.arguments?.getLong("inicio")?.takeIf { it > 0 },
                     aoMarcar = instrutorVm::marcar,
                     aoVoltar = { nav.popBackStack() },
+                )
+            }
+            composable(
+                RotasInstrutor.TEORICA,
+                arguments = listOf(navArgument("id") { type = NavType.StringType }),
+            ) { entrada ->
+                val id = entrada.arguments?.getString("id").orEmpty()
+                TeoricaScreen(
+                    estado,
+                    teoricaId = id,
+                    aoVoltar = { nav.popBackStack() },
+                    aoGuardar = { adicionar, remover, total, sumario, depois ->
+                        instrutorVm.guardarTeorica(id, adicionar, remover, total, sumario, depois)
+                    },
                 )
             }
             composable(

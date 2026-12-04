@@ -29,6 +29,8 @@ class EscolaFirestore(private val db: FirebaseFirestore) {
                     duracaoAula = snap.get("duracaoAula") as? Number,
                     maxSeguidas = snap.get("maxSeguidas") as? Number,
                     nome = snap.get("nome"),
+                    minTeoricas = snap.get("minTeoricas") as? Number,
+                    teoricasPorHora = snap.get("teoricasPorHora"),
                 ),
             )
         }
