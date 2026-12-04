@@ -105,8 +105,8 @@ fun AgendaScreen(
             }
         }
 
-        val pedidos = estado.pedidosPorResponder
-        val diasComPedidos = pedidos.map { Instant.ofEpochMilli(it.inicio).atZone(HorarioEscola.ZONA).toLocalDate() }.toSet()
+        val pedidos = estado.gruposDePedidos
+        val diasComPedidos = pedidos.map { it.first() }.map { Instant.ofEpochMilli(it.inicio).atZone(HorarioEscola.ZONA).toLocalDate() }.toSet()
 
         Column(
             Modifier
@@ -180,7 +180,7 @@ fun AgendaScreen(
 @Composable
 private fun CartaoPedidos(
     estado: InstrutorEstado,
-    pedidos: List<Marcacao>,
+    pedidos: List<List<Marcacao>>,
     aoVerDia: (Marcacao) -> Unit,
     aoAceitar: (Marcacao) -> Unit,
     aoCancelar: (Marcacao) -> Unit,
@@ -192,7 +192,8 @@ private fun CartaoPedidos(
                 style = MaterialTheme.typography.titleMedium,
                 color = LaranjaTexto,
             )
-            pedidos.forEach { m ->
+            pedidos.forEach { grupo ->
+                val m = grupo.first()
                 Surface(color = MaterialTheme.colorScheme.surface, shape = MaterialTheme.shapes.medium) {
                     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Column(
@@ -200,7 +201,7 @@ private fun CartaoPedidos(
                         ) {
                             Text(estado.nomeDoAluno(m.alunoId), style = MaterialTheme.typography.titleSmall)
                             Text(
-                                dataEHora(m.inicio),
+                                if (grupo.size > 1) "${dataEHora(m.inicio)}, ${grupo.size} aulas" else dataEHora(m.inicio),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )

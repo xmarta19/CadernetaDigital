@@ -118,7 +118,7 @@ fun InstrutorApp(aoSair: () -> Unit) {
             composable(RotasInstrutor.PRINCIPAL) {
                 EcraComSeparadores(
                     separadores = listOf(
-                        Separador("Agenda", R.drawable.ic_agenda, avisos = estado.pedidosPorResponder.size),
+                        Separador("Agenda", R.drawable.ic_agenda, avisos = estado.gruposDePedidos.size),
                         Separador("Alunos", R.drawable.ic_alunos),
                         Separador("Definições", R.drawable.ic_definicoes),
                     ),

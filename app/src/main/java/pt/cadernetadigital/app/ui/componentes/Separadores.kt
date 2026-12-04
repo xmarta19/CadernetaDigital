@@ -24,6 +24,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import kotlinx.coroutines.launch
 import pt.cadernetadigital.app.ui.theme.Contorno
+import androidx.compose.ui.graphics.Color
 import pt.cadernetadigital.app.ui.theme.Laranja
 
 /** Um separador da barra de baixo. [avisos] aparece num número laranja (por exemplo, pedidos por responder). */
@@ -60,7 +61,7 @@ fun EcraComSeparadores(
                     icon = {
                         if (s.avisos > 0) {
                             BadgedBox(
-                                badge = { Badge(containerColor = Laranja) { Text("${s.avisos}") } },
+                                badge = { Badge(containerColor = Laranja, contentColor = Color.White) { Text("${s.avisos}") } },
                                 modifier = Modifier.semantics { contentDescription = "${s.nome}, ${s.avisos} por responder" },
                             ) {
                                 Icon(painterResource(s.icone), contentDescription = null)

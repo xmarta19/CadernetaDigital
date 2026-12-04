@@ -61,6 +61,15 @@ data class InstrutorEstado(
     val pedidosPorResponder: List<Marcacao>
         get() = marcacoes.filter { it.estado == EstadoMarcacao.PEDIDA && it.inicio > System.currentTimeMillis() }
 
+    /** Pedidos agrupados: aulas seguidas contam como um pedido. */
+    val gruposDePedidos: List<List<Marcacao>>
+        get() {
+            val vistos = mutableSetOf<String>()
+            return pedidosPorResponder.sortedBy { it.inicio }.mapNotNull { m ->
+                if (m.id in vistos) null else grupoSeguido(m, marcacoes).also { g -> vistos += g.map { it.id } }
+            }
+        }
+
     /** Blocos ocupados na agenda (marcados, pedidos ou já realizados). */
     val ocupados: Set<Long> get() = marcacoes.map { it.inicio }.toSet()
 
