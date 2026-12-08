@@ -1,6 +1,7 @@
 package pt.cadernetadigital.app
 
 import pt.cadernetadigital.app.ui.componentes.LocalDefinicoes
+import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -25,6 +26,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Scaffold
 import androidx.compose.ui.Modifier
+import pt.cadernetadigital.app.notificacoes.Avisador
 import pt.cadernetadigital.app.ui.navigation.AppNavHost
 import pt.cadernetadigital.app.ui.theme.CadernetaDigitalTheme
 
@@ -59,5 +61,21 @@ class MainActivity : ComponentActivity() {
             }
             }
         }
+    }
+
+    // Com a app já aberta, o toque numa notificação chega aqui. Se a app estava fechada, já abre no primeiro separador.
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (intent.getBooleanExtra(Avisador.EXTRA_ABRIR, false)) (application as CadernetaApp).container.abrirPrincipal.tryEmit(Unit)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        CadernetaApp.emPrimeiroPlano = true
+    }
+
+    override fun onStop() {
+        super.onStop()
+        CadernetaApp.emPrimeiroPlano = false
     }
 }

@@ -40,6 +40,10 @@ import pt.cadernetadigital.app.R
 import pt.cadernetadigital.app.ui.componentes.Avatar
 import pt.cadernetadigital.app.ui.componentes.BarraTopo
 import pt.cadernetadigital.app.ui.componentes.Cartao
+import pt.cadernetadigital.app.ui.componentes.CartaoNotificacoes
+import pt.cadernetadigital.app.ui.componentes.LigarNotificacoes
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import pt.cadernetadigital.app.ui.componentes.LocalDefinicoes
 import pt.cadernetadigital.app.ui.componentes.EcraComSeparadores
 import pt.cadernetadigital.app.ui.componentes.Separador
@@ -77,9 +81,14 @@ fun AlunoApp(aoSair: () -> Unit) {
     // Mensagens curtas depois de pedir ou cancelar uma aula.
     LaunchedEffect(estado.mensagem) {
         estado.mensagem?.let {
-            Toast.makeText(contexto, it, Toast.LENGTH_LONG).show()
+            if (it.isNotEmpty()) Toast.makeText(contexto, it, Toast.LENGTH_LONG).show()
             vm.limparMensagem()
         }
+    }
+
+    LigarNotificacoes(estado.marcacoes, estado.avisos, estado.exames) {
+        nav.popBackStack(RotasAluno.PRINCIPAL, inclusive = false)
+        escopo.launch { paginas.scrollToPage(0) }
     }
 
     Scaffold(contentWindowInsets = WindowInsets(0)) { padding ->
@@ -93,8 +102,18 @@ fun AlunoApp(aoSair: () -> Unit) {
                             aoAbrirProgresso = { escopo.launch { paginas.animateScrollToPage(2) } },
                             aoAbrirPerfil = { nav.navigate(RotasAluno.PERFIL) },
                             aoAbrirAgenda = { escopo.launch { paginas.animateScrollToPage(1) } },
+                            aoAceitarProposta = vm::aceitarProposta,
+                            aoRecusarProposta = vm::recusarProposta,
+                            aoPedir = { nav.navigate(RotasAluno.PEDIR) },
+                            aoFecharAviso = vm::fecharAviso,
                         )
-                        1 -> AlunoAgendaScreen(estado, aoPedir = { nav.navigate(RotasAluno.PEDIR) }, aoCancelarPedido = vm::cancelarPedido)
+                        1 -> AlunoAgendaScreen(
+                            estado,
+                            aoPedir = { nav.navigate(RotasAluno.PEDIR) },
+                            aoCancelarPedido = vm::cancelarPedido,
+                            aoAceitarProposta = vm::aceitarProposta,
+                            aoRecusarProposta = vm::recusarProposta,
+                        )
                         else -> AlunoProgressoScreen(estado, aoAbrirCompetencia = { nav.navigate(RotasAluno.competencia(it)) })
                     }
                 }
@@ -135,7 +154,7 @@ fun AlunoApp(aoSair: () -> Unit) {
 private fun PerfilScreen(nome: String, aoVoltar: () -> Unit, aoSair: () -> Unit, gerarFicha: (Context) -> File) {
     Column(Modifier.fillMaxSize()) {
         BarraTopo("Perfil", aoVoltar = aoVoltar)
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Cartao(Modifier.fillMaxWidth()) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Avatar(nome)
@@ -147,6 +166,7 @@ private fun PerfilScreen(nome: String, aoVoltar: () -> Unit, aoSair: () -> Unit,
                 }
             }
             BotaoFicha(gerarFicha)
+            CartaoNotificacoes(instrutor = false)
             OutlinedButton(shape = FormaBotao, onClick = aoSair, modifier = Modifier.fillMaxWidth().height(50.dp)) {
                 Text("Terminar sessão")
             }

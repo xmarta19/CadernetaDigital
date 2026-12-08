@@ -3,6 +3,7 @@ package pt.cadernetadigital.app.data
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Query
+import com.google.firebase.firestore.Source
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
@@ -20,6 +21,11 @@ class TeoricasFirestore(private val db: FirebaseFirestore) {
 
     /** Teóricas que ainda não acabaram (qualquer aluno pode ir). Começa no início do dia, para incluir a de agora. */
     fun aPartirDe(inicio: Long): Flow<List<Teorica>> = ouvir(teoricas.whereGreaterThanOrEqualTo("inicio", inicio))
+
+    /** Teóricas do instrutor a partir de [desde], lidas de uma vez do servidor (notificações). */
+    suspend fun lerDoInstrutor(instrutorId: String, desde: Long): List<Teorica> =
+        teoricas.whereGreaterThanOrEqualTo("inicio", desde).get(Source.SERVER).await().documents
+            .mapNotNull(::paraTeorica).filter { it.instrutorId == instrutorId }
 
     /** Teóricas a que o aluno foi. */
     fun doAluno(alunoId: String): Flow<List<Teorica>> = ouvir(teoricas.whereArrayContains("presencas", alunoId))

@@ -1,7 +1,7 @@
 // Calendário: a semana de um instrutor, ou um dia com todos os instrutores lado a lado.
 // Mostra os pedidos dos alunos e deixa marcar aulas nos blocos livres.
-import { dados, instrutores, alunos, nomeDe, gruposDePedidos, avisar, mensagemDeErro, desenhar, estaAtivo, definicoes } from "../app.js";
-import { marcar, aceitar, apagarMarcacao, grupoSeguido } from "../acoes.js";
+import { dados, instrutores, alunos, nomeDe, gruposDePedidos, respostas, avisar, mensagemDeErro, desenhar, estaAtivo, definicoes } from "../app.js";
+import { marcar, aceitar, apagarMarcacao, apagarAviso, grupoSeguido } from "../acoes.js";
 import { perguntarCancelar } from "./exames.js";
 import { esc, horasDoDia, horasDaSemana, inicioDoBloco, inicioDaSemana, maisDias, nomeDia, diaEMes, dataEHora, dataCurta } from "../util.js";
 
@@ -19,6 +19,7 @@ export function paginaCalendario(raiz, _parametro, estado) {
   const aberto = (d) => horasDoDia(d, horario).length > 0;
   const agora = Date.now();
   const pedidos = gruposDePedidos().map((g) => ({ m: g[0], n: g.length }));
+  const listaRespostas = respostas();
 
   // Filtros
   estado.filtro ??= "tudo";
@@ -71,6 +72,7 @@ export function paginaCalendario(raiz, _parametro, estado) {
         <div class="legenda">
           <span><i style="background: var(--verde-claro); border: 1px solid #b9cfc0"></i>Marcada</span>
           <span><i style="background: var(--laranja-claro); border: 1px dashed var(--laranja-borda)"></i>Pedido por responder</span>
+          <span><i style="background: #fff; border: 1px dashed var(--verde)"></i>À espera do aluno</span>
           <span><i style="background: var(--variante)"></i>Realizada</span>
           <span><i style="background: #fff; border: 1.5px solid var(--laranja)"></i>Exame prático</span>
           <span><i style="background: #fff; border: 1.5px solid var(--verde)"></i>Aula teórica</span>
@@ -83,16 +85,17 @@ export function paginaCalendario(raiz, _parametro, estado) {
             : grelhaSemana(diasDaSemana, estado.instrutorId, horario, agora)}
       </section>
 
-      <section class="cartao lateral" aria-label="Pedidos dos alunos">
+      <div class="lateral coluna-lateral">
+      <section class="cartao" aria-label="Pedidos dos alunos">
         <h2>Pedidos dos alunos ${pedidos.length ? `<span class="chip aviso">${pedidos.length}</span>` : ""}</h2>
         ${pedidos.length === 0 ? `<p class="nota">Não há pedidos por responder.</p>` : ""}
         <div style="display: flex; flex-direction: column; gap: 10px">
           ${pedidos.map(({ m, n }) => `
             <div class="pedido">
-              <div>
+              <button class="ver-pedido" data-ver-pedido="${esc(m.id)}" title="Ver no calendário">
                 <strong>${esc(nomeDe(m.alunoId))}</strong>
-                <div class="nota">${esc(dataEHora(m.inicio))}${n > 1 ? `, ${n} aulas` : ""} - ${esc(nomeDe(m.instrutorId))}</div>
-              </div>
+                <span class="nota">${esc(dataEHora(m.inicio))}${n > 1 ? `, ${n} aulas` : ""} - ${esc(nomeDe(m.instrutorId))}</span>
+              </button>
               <div class="botoes">
                 <button class="botao principal pequeno" data-aceitar="${esc(m.id)}">Aceitar</button>
                 <button class="botao secundario pequeno" data-recusar="${esc(m.id)}">Recusar</button>
@@ -100,6 +103,27 @@ export function paginaCalendario(raiz, _parametro, estado) {
             </div>`).join("")}
         </div>
       </section>
+      ${listaRespostas.length === 0 ? "" : `
+      <section class="cartao" aria-label="Por remarcar">
+        <h2>Por remarcar</h2>
+        <div style="display: flex; flex-direction: column; gap: 10px">
+          ${listaRespostas.map((r) => `
+            <div class="pedido">
+              <div>
+                <div class="linha-estado">
+                  <strong>${esc(nomeDe(r.alunoId))}</strong>
+                  <span class="chip ${r.recusou ? "aviso" : "neutro"}">${r.recusou ? "Recusou" : "Sem resposta"}</span>
+                </div>
+                <div class="nota">${esc(dataEHora(r.inicio))}${r.quantas > 1 ? `, ${r.quantas} aulas` : ""} - ${esc(nomeDe(r.instrutorId))}</div>
+              </div>
+              <div class="botoes">
+                <button class="botao principal pequeno" data-propor="${esc(r.id)}">Propor outra</button>
+                <button class="botao secundario pequeno" data-ok-resposta="${esc(r.id)}">Ok</button>
+              </div>
+            </div>`).join("")}
+        </div>
+      </section>`}
+      </div>
     </div>`;
 
   raiz.querySelector("#instrutor").addEventListener("change", (e) => {
@@ -145,6 +169,51 @@ export function paginaCalendario(raiz, _parametro, estado) {
   raiz.querySelectorAll("[data-dia]").forEach((b) =>
     b.addEventListener("click", () => { estado.dia = Number(b.dataset.dia); desenhar(); }));
 
+  // Mostra o dia (ou a semana do instrutor) de uma aula, com o que for preciso à vista.
+  const mostrarDia = (instrutorId, inicio, filtro) => {
+    const d = new Date(inicio);
+    d.setHours(0, 0, 0, 0);
+    if (todos) {
+      estado.dia = d.getTime();
+      estado.escondidos = estado.escondidos.filter((id) => id !== instrutorId);
+    } else {
+      estado.instrutorId = instrutorId;
+      estado.semana = Math.round((inicioDaSemana(d) - inicioDaSemana(new Date())) / (7 * DIA_MS));
+    }
+    if (filtro !== estado.filtro && estado.filtro !== "tudo") estado.filtro = "tudo";
+    estado.procura = "";
+  };
+
+  // Clicar num pedido mostra o dia com o pedido em destaque.
+  raiz.querySelectorAll("[data-ver-pedido]").forEach((b) =>
+    b.addEventListener("click", () => {
+      const m = dados.marcacoes.find((x) => x.id === b.dataset.verPedido);
+      if (!m) return;
+      mostrarDia(m.instrutorId, m.inicio, "pedidos");
+      destaque = m.id;
+      desenhar();
+    }));
+
+  // Propor outra hora: mostra os livres desse dia; o bloco escolhido já vem com o aluno e "O aluno confirma".
+  raiz.querySelectorAll("[data-propor]").forEach((b) =>
+    b.addEventListener("click", () => {
+      const r = listaRespostas.find((x) => x.id === b.dataset.propor);
+      if (!r) return;
+      mostrarDia(r.instrutorId, r.inicio, "livres");
+      aPropor = r.alunoId;
+      desenhar();
+    }));
+  raiz.querySelectorAll("[data-ok-resposta]").forEach((b) =>
+    b.addEventListener("click", () => {
+      const r = listaRespostas.find((x) => x.id === b.dataset.okResposta);
+      if (r) executar(() => (r.recusou ? apagarAviso(r.id) : apagarMarcacao(r.ids)));
+    }));
+  // O destaque dura só este desenho.
+  if (destaque) {
+    raiz.querySelector(".bloco.destaque")?.scrollIntoView({ block: "center", inline: "nearest", behavior: "smooth" });
+    destaque = null;
+  }
+
   // Aulas seguidas: aceitar, recusar e cancelar tratam o grupo inteiro.
   const doGrupo = (id) => {
     const m = dados.marcacoes.find((x) => x.id === id);
@@ -154,7 +223,7 @@ export function paginaCalendario(raiz, _parametro, estado) {
     b.addEventListener("click", () => executar(() => aceitar(doGrupo(b.dataset.aceitar)), "Pedido aceite")));
   raiz.querySelectorAll("[data-recusar]").forEach((b) =>
     b.addEventListener("click", () => {
-      if (confirm("Recusar este pedido?")) executar(() => apagarMarcacao(doGrupo(b.dataset.recusar)), "Pedido recusado");
+      if (confirm("Recusar este pedido?")) executar(() => apagarMarcacao(doGrupo(b.dataset.recusar), true), "Pedido recusado");
     }));
   raiz.querySelectorAll("[data-livre]").forEach((b) =>
     b.addEventListener("click", () => abrirNovaMarcacao(b.dataset.instrutor, Number(b.dataset.livre))));
@@ -164,9 +233,10 @@ export function paginaCalendario(raiz, _parametro, estado) {
     b.addEventListener("click", () => {
       const m = dados.marcacoes.find((x) => x.id === b.dataset.cancelar);
       const grupo = m ? grupoSeguido(m, dados.marcacoes) : [];
-      const texto = grupo.length > 1 ? `as ${grupo.length} aulas seguidas de` : "a aula de";
+      const proposta = m?.estado === "PROPOSTA";
+      const texto = proposta ? "a proposta a" : grupo.length > 1 ? `as ${grupo.length} aulas seguidas de` : "a aula de";
       if (m && confirm(`Cancelar ${texto} ${nomeDe(m.alunoId)} (${dataEHora(grupo[0].inicio)})?`)) {
-        executar(() => apagarMarcacao(grupo.map((x) => x.id)), "Marcação cancelada");
+        executar(() => apagarMarcacao(grupo.map((x) => x.id), true), proposta ? "Proposta cancelada" : "Marcação cancelada");
       }
     }));
 }
@@ -241,7 +311,7 @@ function faixaDias(dias, escolhido, visiveis) {
     ${dias.map((d) => {
       const sel = mesmoDia(d, escolhido);
       const ms = doDia(d);
-      const aulas = ms.filter((m) => m.estado !== "PEDIDA").length;
+      const aulas = ms.filter((m) => m.estado === "MARCADA" || m.estado === "REALIZADA").length;
       const pedidos = ms.filter((m) => m.estado === "PEDIDA" && m.inicio > Date.now()).length;
       const resumo = pedidos ? `<em class="pedidos">${pedidos} ${pedidos === 1 ? "pedido" : "pedidos"}</em>`
         : `<em>${aulas} ${aulas === 1 ? "aula" : "aulas"}</em>`;
@@ -278,11 +348,17 @@ function temAulas(instrutorId, dia) {
 /** Filtros em uso no desenho atual (usados por bloco()). */
 let filtroAtual = { filtro: "tudo", procura: "" };
 
+/** Pedido aberto a partir da lista, para o mostrar em destaque. */
+let destaque = null;
+
+/** Aluno de "Propor outra": a próxima marcação nova já vem com ele. */
+let aPropor = null;
+
 /** Um bloco fica esbatido quando não corresponde aos filtros. */
 function apagado(tipo, nome) {
   const { filtro, procura } = filtroAtual;
   if (procura && !(nome && nome.toLowerCase().includes(procura))) return true;
-  if (filtro === "marcadas") return !(tipo === "marcada" || tipo === "realizada");
+  if (filtro === "marcadas") return !(tipo === "marcada" || tipo === "realizada" || tipo === "proposta");
   if (filtro === "pedidos") return tipo !== "pedida";
   if (filtro === "livres") return tipo !== "livre";
   return false;
@@ -305,15 +381,15 @@ function bloco(dia, hora, agenda, agora, instrutorId) {
     const nomeTexto = nomeDe(m.alunoId);
     const nome = esc(nomeTexto);
     if (m.exameId) return blocoExame(m, inicio, agora, nome, apagado("marcada", nomeTexto) ? " apagado" : "");
-    const tipo = m.estado === "REALIZADA" ? "realizada" : m.estado === "PEDIDA" ? "pedida" : "marcada";
-    const extra = apagado(tipo, nomeTexto) ? " apagado" : "";
+    const tipo = { REALIZADA: "realizada", PEDIDA: "pedida", PROPOSTA: "proposta" }[m.estado] ?? "marcada";
     // Aulas seguidas: a primeira diz quantas são, as outras dizem qual é.
     const grupo = grupoSeguido(m, dados.marcacoes);
+    const extra = (apagado(tipo, nomeTexto) ? " apagado" : "") + (grupo.some((x) => x.id === destaque) ? " destaque" : "");
     const pos = grupo.findIndex((x) => x.id === m.id);
-    const estadoTexto = { realizada: "Realizada", pedida: "Pedido", marcada: "Marcada" }[tipo];
-    const texto = grupo.length > 1 ? (pos === 0 ? `${grupo.length} aulas seguidas` : `${pos + 1}.ª aula`) : estadoTexto;
-    if (tipo !== "marcada" || inicio <= agora) return `<div class="bloco ${tipo}${extra}"><strong>${nome}</strong>${texto}</div>`;
-    return `<button class="bloco marcada${extra}" data-cancelar="${esc(m.id)}" title="Clica para cancelar"><strong>${nome}</strong>${texto}</button>`;
+    const estadoTexto = { realizada: "Realizada", pedida: "Pedido", marcada: "Marcada", proposta: "À espera do aluno" }[tipo];
+    const texto = grupo.length > 1 && (pos > 0 || tipo !== "proposta") ? (pos === 0 ? `${grupo.length} aulas seguidas` : `${pos + 1}.ª aula`) : estadoTexto;
+    if ((tipo !== "marcada" && tipo !== "proposta") || inicio <= agora) return `<div class="bloco ${tipo}${extra}"><strong>${nome}</strong>${texto}</div>`;
+    return `<button class="bloco ${tipo}${extra}" data-cancelar="${esc(m.id)}" title="Clica para cancelar"><strong>${nome}</strong>${texto}</button>`;
   }
   if (inicio <= agora) return `<div class="bloco passado"></div>`;
   const extra = apagado("livre", null) ? " apagado" : "";
@@ -332,7 +408,7 @@ function blocoExame(m, inicio, agora, nome, extra) {
 async function executar(acao, sucesso) {
   try {
     await acao();
-    avisar(sucesso);
+    if (sucesso) avisar(sucesso);
   } catch (e) {
     console.warn(e);
     avisar(mensagemDeErro(e));
@@ -342,6 +418,8 @@ async function executar(acao, sucesso) {
 /** Janela para marcar uma aula num bloco livre. Fica fora do #app para não desaparecer quando os dados mudam. */
 function abrirNovaMarcacao(instrutorId, inicio) {
   const doInstrutor = alunos().filter((a) => a.instrutorId === instrutorId && estaAtivo(a));
+  const propor = doInstrutor.some((a) => a.id === aPropor) ? aPropor : null;
+  aPropor = null;
   const cabem = seguidasLivres(instrutorId, inicio);
   const janela = document.createElement("dialog");
   janela.innerHTML = `
@@ -350,14 +428,20 @@ function abrirNovaMarcacao(instrutorId, inicio) {
       <p class="nota">${esc(dataCurta(inicio))}, ${esc(dataEHora(inicio).split(", ").pop())} com ${esc(nomeDe(instrutorId))}</p>
       ${doInstrutor.length === 0 ? `<p class="erro">Este instrutor ainda não tem alunos.</p>` : `
       <label class="campo">Aluno
-        <select id="aluno-marcacao">${doInstrutor.map((a) => `<option value="${esc(a.id)}">${esc(a.nome)}</option>`).join("")}</select>
+        <select id="aluno-marcacao">${doInstrutor.map((a) => `<option value="${esc(a.id)}" ${a.id === propor ? "selected" : ""}>${esc(a.nome)}</option>`).join("")}</select>
       </label>
       ${cabem > 1 ? `
       <label class="campo">Aulas
         <select id="quantas-marcacao">
           ${Array.from({ length: cabem }, (_, k) => k + 1).map((n) => `<option value="${n}">${n === 1 ? "1 aula" : `${n} seguidas`}</option>`).join("")}
         </select>
-      </label>` : ""}`}
+      </label>` : ""}
+      <label class="campo">Como fica
+        <select id="como-marcacao">
+          <option value="marcada">Marcada</option>
+          <option value="proposta" ${propor ? "selected" : ""}>O aluno confirma (${definicoes().prazoProposta} h)</option>
+        </select>
+      </label>`}
       <div class="botoes">
         <button class="botao secundario" value="cancelar">Cancelar</button>
         <button class="botao" value="marcar" ${doInstrutor.length === 0 ? "disabled" : ""}>Marcar</button>
@@ -368,7 +452,9 @@ function abrirNovaMarcacao(instrutorId, inicio) {
     if (janela.returnValue === "marcar") {
       const alunoId = janela.querySelector("#aluno-marcacao").value;
       const quantas = Number(janela.querySelector("#quantas-marcacao")?.value ?? 1);
-      await executar(() => marcar(alunoId, instrutorId, inicio, quantas), quantas > 1 ? `${quantas} aulas marcadas` : "Aula marcada");
+      const proposta = janela.querySelector("#como-marcacao").value === "proposta";
+      const feito = proposta ? "Proposta enviada ao aluno" : quantas > 1 ? `${quantas} aulas marcadas` : "Aula marcada";
+      await executar(() => marcar(alunoId, instrutorId, inicio, quantas, proposta), feito);
     }
     janela.remove();
   });

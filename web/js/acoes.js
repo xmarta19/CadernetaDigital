@@ -1,7 +1,7 @@
 // Escritas no Firestore feitas pelo painel. As regras do Firestore validam tudo de novo no servidor.
-import { db, doc, runTransaction, updateDoc, writeBatch, setDoc, deleteDoc } from "./firebase.js";
-import { dados } from "./app.js";
-import { MAX_ERRADAS } from "./util.js";
+import { db, doc, collection, runTransaction, updateDoc, writeBatch, setDoc, deleteDoc } from "./firebase.js";
+import { dados, definicoes } from "./app.js";
+import { MAX_ERRADAS, ocupacaoLivre } from "./util.js";
 export { grupoSeguido } from "./util.js";
 
 const idMarcacao = (instrutorId, inicio) => `${instrutorId}_${inicio}`;
@@ -9,23 +9,25 @@ const idMarcacao = (instrutorId, inicio) => `${instrutorId}_${inicio}`;
 const HORA_MS = 3_600_000;
 
 /**
- * Marca uma aula, ou [quantas] aulas seguidas (ficam logo MARCADAS). Numa transação:
- * se algum dos blocos já estiver ocupado, não marca nenhum.
+ * Marca uma aula, ou [quantas] aulas seguidas. Com [proposta], o aluno tem de aceitar na app
+ * até ao prazo da escola (ou até à aula, se for antes). Numa transação: se algum dos blocos
+ * já estiver ocupado, não marca nenhum.
  */
-export async function marcar(alunoId, instrutorId, inicio, quantas = 1) {
+export async function marcar(alunoId, instrutorId, inicio, quantas = 1, proposta = false) {
   const inicios = Array.from({ length: quantas }, (_, k) => inicio + k * HORA_MS);
   const agora = Date.now();
+  const expiraEm = Math.min(inicio, agora + definicoes().prazoProposta * HORA_MS);
   await runTransaction(db, async (t) => {
     for (const i of inicios) {
-      if ((await t.get(doc(db, "ocupacao", idMarcacao(instrutorId, i)))).exists()) throw new Error("ocupado");
+      if (!ocupacaoLivre(await t.get(doc(db, "ocupacao", idMarcacao(instrutorId, i))), agora)) throw new Error("ocupado");
     }
     for (const i of inicios) {
       const id = idMarcacao(instrutorId, i);
       t.set(doc(db, "marcacoes", id), {
-        alunoId, instrutorId, inicio: i, duracaoMin: 60, estado: "MARCADA",
-        criadaPor: dados.eu.uid, criadoEm: agora,
+        alunoId, instrutorId, inicio: i, duracaoMin: 60, estado: proposta ? "PROPOSTA" : "MARCADA",
+        criadaPor: dados.eu.uid, criadoEm: agora, ...(proposta ? { expiraEm } : {}),
       });
-      t.set(doc(db, "ocupacao", id), { instrutorId, inicio: i });
+      t.set(doc(db, "ocupacao", id), { instrutorId, inicio: i, ...(proposta ? { expiraEm } : {}) });
     }
   });
 }
@@ -40,7 +42,7 @@ export async function marcarExame(alunoId, instrutorId, inicio, blocos) {
   const agora = Date.now();
   await runTransaction(db, async (t) => {
     for (const i of inicios) {
-      if ((await t.get(doc(db, "ocupacao", idMarcacao(instrutorId, i)))).exists()) throw new Error("ocupado");
+      if (!ocupacaoLivre(await t.get(doc(db, "ocupacao", idMarcacao(instrutorId, i))))) throw new Error("ocupado");
     }
     t.set(doc(db, "exames", exameId), {
       alunoId, instrutorId, tipo: "pratico", inicio, blocos, criadoPor: dados.eu.uid, criadoEm: agora,
@@ -95,12 +97,17 @@ export async function marcarTeorica(instrutorId, inicio, blocos, tema) {
   const teoricaId = idMarcacao(instrutorId, inicio);
   const inicios = Array.from({ length: blocos }, (_, k) => inicio + k * HORA_MS);
   await runTransaction(db, async (t) => {
+    const caducadas = [];
     for (const i of inicios) {
-      if ((await t.get(doc(db, "ocupacao", idMarcacao(instrutorId, i)))).exists()) throw new Error("ocupado");
+      const snap = await t.get(doc(db, "ocupacao", idMarcacao(instrutorId, i)));
+      if (!ocupacaoLivre(snap)) throw new Error("ocupado");
+      if (snap.exists()) caducadas.push(snap.id);
     }
     t.set(doc(db, "teoricas", teoricaId), {
       instrutorId, inicio, blocos, tema, presencas: [], criadoPor: dados.eu.uid, criadoEm: Date.now(),
     });
+    // A proposta caducada que estava no bloco sai, para não ficar esquecida.
+    for (const id of caducadas) t.delete(doc(db, "marcacoes", id));
     for (const i of inicios) t.set(doc(db, "ocupacao", idMarcacao(instrutorId, i)), { instrutorId, inicio: i, teoricaId });
   });
 }
@@ -130,14 +137,31 @@ export function aceitar(ids) {
   return b.commit();
 }
 
-/** Recusa pedidos ou cancela marcações: apaga-as e liberta os blocos (aulas seguidas saem juntas). */
-export function apagarMarcacao(ids) {
+/**
+ * Recusa pedidos ou cancela marcações: apaga-as e liberta os blocos (aulas seguidas saem juntas).
+ * Com [avisar], o aluno fica com um aviso do que saiu da agenda.
+ */
+export function apagarMarcacao(ids, avisar = false) {
   const b = writeBatch(db);
-  for (const id of [ids].flat()) {
+  const lista = [ids].flat();
+  const primeira = dados.marcacoes.find((m) => m.id === lista[0]);
+  const tipo = { PEDIDA: "PEDIDO_RECUSADO", PROPOSTA: "PROPOSTA_CANCELADA", MARCADA: "AULA_CANCELADA" }[primeira?.estado];
+  if (avisar && tipo && !primeira.exameId) {
+    b.set(doc(collection(db, "avisos")), {
+      tipo, alunoId: primeira.alunoId, instrutorId: primeira.instrutorId, inicio: primeira.inicio,
+      quantas: lista.length, criadoPor: dados.eu.uid, criadoEm: Date.now(),
+    });
+  }
+  for (const id of lista) {
     b.delete(doc(db, "marcacoes", id));
     b.delete(doc(db, "ocupacao", id));
   }
   return b.commit();
+}
+
+/** Fecha um aviso (Ok). */
+export function apagarAviso(id) {
+  return deleteDoc(doc(db, "avisos", id));
 }
 
 

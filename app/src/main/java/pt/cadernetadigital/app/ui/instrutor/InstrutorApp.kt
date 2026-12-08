@@ -56,7 +56,11 @@ import pt.cadernetadigital.app.R
 import pt.cadernetadigital.app.ui.componentes.Avatar
 import pt.cadernetadigital.app.ui.componentes.BarraTopo
 import pt.cadernetadigital.app.ui.componentes.Cartao
+import pt.cadernetadigital.app.ui.componentes.CartaoNotificacoes
+import pt.cadernetadigital.app.ui.componentes.LigarNotificacoes
 import pt.cadernetadigital.app.ui.componentes.LocalDefinicoes
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import pt.cadernetadigital.app.ui.componentes.EcraComSeparadores
 import pt.cadernetadigital.app.ui.componentes.Separador
 import androidx.compose.foundation.pager.rememberPagerState
@@ -67,7 +71,7 @@ private object RotasInstrutor {
     const val PRINCIPAL = "principal"
     const val FICHA = "ficha/{alunoId}"
     const val REGISTAR = "registar/{alunoId}?marcacao={marcacao}&inicio={inicio}&aulas={aulas}"
-    const val MARCAR = "marcar?aluno={aluno}&inicio={inicio}"
+    const val MARCAR = "marcar?aluno={aluno}&inicio={inicio}&proposta={proposta}"
     const val TEORICA = "teorica/{id}"
 
     fun teorica(id: String) = "teorica/$id"
@@ -77,8 +81,8 @@ private object RotasInstrutor {
     fun registar(alunoId: String, marcacao: Marcacao? = null, aulas: Int = 1) =
         if (marcacao == null) "registar/$alunoId"
         else "registar/$alunoId?marcacao=${marcacao.id}&inicio=${marcacao.inicio}&aulas=$aulas"
-    fun marcar(alunoId: String? = null, inicio: Long? = null) =
-        "marcar?aluno=${alunoId.orEmpty()}&inicio=${inicio ?: 0L}"
+    fun marcar(alunoId: String? = null, inicio: Long? = null, proposta: Boolean = false) =
+        "marcar?aluno=${alunoId.orEmpty()}&inicio=${inicio ?: 0L}&proposta=$proposta"
 }
 
 /** Parte da app do instrutor: barra de separadores em baixo e os seus ecrãs. */
@@ -90,29 +94,51 @@ fun InstrutorApp(aoSair: () -> Unit) {
     // Fica aqui (fora do NavHost) para o separador aberto se manter ao ir à ficha ou ao registo e voltar.
     val paginas = rememberPagerState { 3 }
     val contexto = LocalContext.current
+    val escopo = rememberCoroutineScope()
     var porCancelar by remember { mutableStateOf<Marcacao?>(null) }
 
     // Mensagens curtas depois das ações na agenda ("Aula marcada", "Sem internet"...).
     LaunchedEffect(estado.mensagem) {
         estado.mensagem?.let {
-            Toast.makeText(contexto, it, Toast.LENGTH_SHORT).show()
+            if (it.isNotEmpty()) Toast.makeText(contexto, it, Toast.LENGTH_SHORT).show()
             instrutorVm.limparMensagem()
         }
     }
 
     porCancelar?.let { m ->
         val pedido = m.estado == EstadoMarcacao.PEDIDA
+        val proposta = m.estado == EstadoMarcacao.PROPOSTA
         AlertDialog(
             onDismissRequest = { porCancelar = null },
-            title = { Text(if (pedido) "Recusar o pedido?" else "Cancelar a marcação?") },
+            title = {
+                Text(
+                    when {
+                        pedido -> "Recusar o pedido?"
+                        proposta -> "Cancelar a proposta?"
+                        else -> "Cancelar a marcação?"
+                    },
+                )
+            },
             text = { Text("${estado.nomeDoAluno(m.alunoId)} - ${dataEHora(m.inicio)}. O horário fica livre.") },
             confirmButton = {
                 TextButton(onClick = { instrutorVm.cancelar(m); porCancelar = null }) {
-                    Text(if (pedido) "Recusar" else "Cancelar marcação", color = MaterialTheme.colorScheme.error)
+                    Text(
+                        when {
+                            pedido -> "Recusar"
+                            proposta -> "Cancelar proposta"
+                            else -> "Cancelar marcação"
+                        },
+                        color = MaterialTheme.colorScheme.error,
+                    )
                 }
             },
             dismissButton = { TextButton(onClick = { porCancelar = null }) { Text("Voltar") } },
         )
+    }
+
+    LigarNotificacoes(estado.marcacoes, estado.respostas, estado.teoricas) {
+        nav.popBackStack(RotasInstrutor.PRINCIPAL, inclusive = false)
+        escopo.launch { paginas.scrollToPage(0) }
     }
 
     Scaffold(contentWindowInsets = WindowInsets(0)) { padding ->
@@ -140,6 +166,8 @@ fun InstrutorApp(aoSair: () -> Unit) {
                             aoAceitar = instrutorVm::aceitar,
                             aoCancelar = { porCancelar = it },
                             aoAbrirTeorica = { nav.navigate(RotasInstrutor.teorica(it)) },
+                            aoProporOutra = { r -> nav.navigate(RotasInstrutor.marcar(r.alunoId, proposta = true)) },
+                            aoFecharResposta = instrutorVm::fecharResposta,
                         )
                         1 -> AlunosScreen(estado, aoAbrirAluno = { nav.navigate(RotasInstrutor.ficha(it)) })
                         else -> DefinicoesScreen(
@@ -167,12 +195,14 @@ fun InstrutorApp(aoSair: () -> Unit) {
                 arguments = listOf(
                     navArgument("aluno") { type = NavType.StringType; defaultValue = "" },
                     navArgument("inicio") { type = NavType.LongType; defaultValue = 0L },
+                    navArgument("proposta") { type = NavType.BoolType; defaultValue = false },
                 ),
             ) { entrada ->
                 MarcarAulaScreen(
                     estado,
                     alunoInicial = entrada.arguments?.getString("aluno")?.takeIf { it.isNotBlank() },
                     inicioInicial = entrada.arguments?.getLong("inicio")?.takeIf { it > 0 },
+                    propostaInicial = entrada.arguments?.getBoolean("proposta") == true,
                     aoMarcar = instrutorVm::marcar,
                     aoVoltar = { nav.popBackStack() },
                 )
@@ -250,6 +280,7 @@ private fun DefinicoesScreen(
                 }
             }
             BotaoFicha(gerarFicha)
+            CartaoNotificacoes(instrutor = true)
 
             Cartao(Modifier.fillMaxWidth()) {
                 Text("Gravação das aulas", style = MaterialTheme.typography.titleMedium)

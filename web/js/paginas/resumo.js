@@ -51,7 +51,7 @@ export function paginaResumo(raiz) {
       }
     }
     const r = resumos.get(a.id);
-    const temProxima = dados.marcacoes.some((m) => m.alunoId === a.id && m.inicio > agora && m.estado !== "REALIZADA");
+    const temProxima = dados.marcacoes.some((m) => m.alunoId === a.id && m.inicio > agora && m.estado !== "REALIZADA" && m.estado !== "PROPOSTA");
     if (r && agora - r.ultimaAula > 14 * DIA_MS && !temProxima) {
       const dias = Math.floor((agora - r.ultimaAula) / DIA_MS);
       tarefas.push(["#calendario", `Marcar aula a ${a.nome}`, `Sem aulas há ${dias} dias e sem marcações futuras.`]);

@@ -6,12 +6,14 @@ import pt.cadernetadigital.app.ui.theme.FormaBotao
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -40,14 +42,15 @@ import pt.cadernetadigital.app.ui.dataEHora
 import java.time.Instant
 import java.time.LocalDate
 
-/** Marcar uma aula na agenda do instrutor: aluno, dia e bloco livre. Fica logo marcada. */
+/** Marcar uma aula na agenda do instrutor: aluno, dia e bloco livre. Fica marcada ou à espera do aluno. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun MarcarAulaScreen(
     estado: InstrutorEstado,
     alunoInicial: String?,
     inicioInicial: Long?,
-    aoMarcar: (alunoId: String, inicio: Long, quantas: Int, depois: (Boolean) -> Unit) -> Unit,
+    propostaInicial: Boolean,
+    aoMarcar: (alunoId: String, inicio: Long, quantas: Int, proposta: Boolean, depois: (Boolean) -> Unit) -> Unit,
     aoVoltar: () -> Unit,
 ) {
     val agora = System.currentTimeMillis()
@@ -63,6 +66,7 @@ fun MarcarAulaScreen(
     // remember e não rememberSaveable: ao rodar o ecrã, a marcação em curso já não consegue desligar este estado.
     var aMarcar by remember { mutableStateOf(false) }
     var quantas by rememberSaveable { mutableIntStateOf(1) }
+    var proposta by rememberSaveable { mutableStateOf(propostaInicial) }
     val dia = LocalDate.ofEpochDay(diaEscolhido).takeIf { it in dias } ?: dias.first()
 
     val blocos = blocosParaMarcar(dia, horario, estado.ocupados, agora, quantas)
@@ -84,6 +88,16 @@ fun MarcarAulaScreen(
 
             Text("Horário - ${diaCurto(dia)}", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.secondary)
             GrelhaBlocos(blocos, inicio, aoEscolher = { inicio = it }, colunas = 4)
+
+            Text("Como fica", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.secondary)
+            Row(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(selected = !proposta, onClick = { proposta = false }, label = { Text("Marcada") })
+                FilterChip(
+                    selected = proposta,
+                    onClick = { proposta = true },
+                    label = { Text("O aluno confirma (${definicoes.prazoProposta} h)") },
+                )
+            }
 
             Text("Aluno", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.secondary)
             if (estado.alunos.isEmpty()) {
@@ -115,7 +129,7 @@ fun MarcarAulaScreen(
                         val a = alunoId
                         if (a != null && escolhido != null) {
                             aMarcar = true
-                            aoMarcar(a, escolhido, quantas) { ok ->
+                            aoMarcar(a, escolhido, quantas, proposta) { ok ->
                                 aMarcar = false
                                 if (ok) aoVoltar()
                             }
@@ -125,7 +139,15 @@ fun MarcarAulaScreen(
                     modifier = Modifier.fillMaxWidth().height(54.dp),
                 ) {
                     if (aMarcar) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.5.dp)
-                    else Text(if (quantas == 1) "Marcar aula" else "Marcar $quantas aulas", style = MaterialTheme.typography.titleMedium)
+                    else Text(
+                        when {
+                            proposta && quantas == 1 -> "Propor aula"
+                            proposta -> "Propor $quantas aulas"
+                            quantas == 1 -> "Marcar aula"
+                            else -> "Marcar $quantas aulas"
+                        },
+                        style = MaterialTheme.typography.titleMedium,
+                    )
                 }
             }
         }

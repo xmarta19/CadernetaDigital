@@ -1,9 +1,6 @@
 package pt.cadernetadigital.app.ui.aluno
 
 import androidx.compose.foundation.background
-import pt.cadernetadigital.app.ui.theme.FormaBotao
-import pt.cadernetadigital.app.ui.theme.Laranja
-import pt.cadernetadigital.app.ui.theme.coresAcaoPrincipal
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,10 +17,10 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PrimaryTabRow
-import androidx.compose.material3.Tab
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -35,25 +32,35 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
+import java.time.Instant
 import pt.cadernetadigital.app.R
 import pt.cadernetadigital.app.model.EstadoMarcacao
+import pt.cadernetadigital.app.model.HorarioEscola
 import pt.cadernetadigital.app.model.Marcacao
 import pt.cadernetadigital.app.model.ResultadoExame
-import pt.cadernetadigital.app.model.tentativa
 import pt.cadernetadigital.app.model.grupoSeguido
-import pt.cadernetadigital.app.model.HorarioEscola
+import pt.cadernetadigital.app.model.tentativa
 import pt.cadernetadigital.app.ui.componentes.Cartao
 import pt.cadernetadigital.app.ui.componentes.Chip
 import pt.cadernetadigital.app.ui.componentes.TipoChip
 import pt.cadernetadigital.app.ui.dataCurta
-import java.time.Instant
+import pt.cadernetadigital.app.ui.dataEHora
+import pt.cadernetadigital.app.ui.theme.FormaBotao
+import pt.cadernetadigital.app.ui.theme.Laranja
+import pt.cadernetadigital.app.ui.theme.coresAcaoPrincipal
 
 /** Agenda do aluno: aulas práticas (próximas e anteriores) e aulas teóricas. */
 @Composable
-fun AlunoAgendaScreen(estado: AlunoEstado, aoPedir: () -> Unit, aoCancelarPedido: (Marcacao) -> Unit) {
+fun AlunoAgendaScreen(
+    estado: AlunoEstado,
+    aoPedir: () -> Unit,
+    aoCancelarPedido: (Marcacao) -> Unit,
+    aoAceitarProposta: (Marcacao) -> Unit,
+    aoRecusarProposta: (Marcacao) -> Unit,
+) {
     var proximas by rememberSaveable { mutableStateOf(true) }
     var teoricas by rememberSaveable { mutableStateOf(false) }
     val agora = System.currentTimeMillis()
@@ -147,6 +154,7 @@ fun AlunoAgendaScreen(estado: AlunoEstado, aoPedir: () -> Unit, aoCancelarPedido
                                     "Exame prático" + if (proximas && t > 1) ", $t.ª tentativa" else ""
                                 } else when (m.estado) {
                                     EstadoMarcacao.PEDIDA -> if (n > 1) "$n aulas, à espera de confirmação" else "À espera de confirmação"
+                                    EstadoMarcacao.PROPOSTA -> (if (n > 1) "$n aulas, responde" else "Responde") + " até ${dataEHora(m.expiraEm ?: m.inicio)}"
                                     EstadoMarcacao.MARCADA -> if (n > 1) "$n aulas seguidas" else "Aula marcada"
                                     EstadoMarcacao.REALIZADA -> if (n > 1) "$n aulas feitas" else "Aula feita"
                                 },
@@ -163,6 +171,7 @@ fun AlunoAgendaScreen(estado: AlunoEstado, aoPedir: () -> Unit, aoCancelarPedido
                         }
                         if (exame == null) when (m.estado) {
                             EstadoMarcacao.PEDIDA -> Chip("Pedida", TipoChip.AVISO)
+                            EstadoMarcacao.PROPOSTA -> Chip("Proposta", TipoChip.AVISO)
                             EstadoMarcacao.MARCADA -> Chip("Marcada", TipoChip.PRINCIPAL)
                             EstadoMarcacao.REALIZADA -> Chip("Feita")
                         }
@@ -171,6 +180,9 @@ fun AlunoAgendaScreen(estado: AlunoEstado, aoPedir: () -> Unit, aoCancelarPedido
                         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
                             TextButton(onClick = { aoCancelarPedido(m) }) { Text("Cancelar pedido") }
                         }
+                    }
+                    if (m.estado == EstadoMarcacao.PROPOSTA) {
+                        BotoesProposta(aoAceitar = { aoAceitarProposta(m) }, aoRecusar = { aoRecusarProposta(m) })
                     }
                 }
             }

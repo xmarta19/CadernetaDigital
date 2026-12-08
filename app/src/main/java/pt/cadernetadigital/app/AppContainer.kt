@@ -10,6 +10,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import pt.cadernetadigital.app.data.EscolaFirestore
@@ -31,6 +32,7 @@ import pt.cadernetadigital.app.data.UserRepository
 import pt.cadernetadigital.app.data.local.AppDatabase
 import pt.cadernetadigital.app.model.Perfil
 import pt.cadernetadigital.app.model.Utilizador
+import pt.cadernetadigital.app.notificacoes.desligarNotificacoes
 
 /**
  * Injeção de dependências manual (sem Hilt).
@@ -161,9 +163,14 @@ class AppContainer(context: Context) {
         marcacaoDao.apagarTudo()
     }
 
+    /** Toque numa notificação com a app aberta: volta ao primeiro separador. */
+    val abrirPrincipal = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+
     fun terminarSessao() {
         ouvirDefinicoesJob?.cancel()
         if (firebaseConfigurado) authRepository.sair()
         userRepository.limparUtilizadorGuardado()
+        // Depois de sair: uma verificação a meio já não volta a pôr nada.
+        desligarNotificacoes(appContext, this)
     }
 }

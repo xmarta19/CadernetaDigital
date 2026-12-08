@@ -10,6 +10,9 @@ import pt.cadernetadigital.app.model.MIN_AULAS
 import pt.cadernetadigital.app.model.MIN_AVALIACOES
 import pt.cadernetadigital.app.model.Perfil
 import pt.cadernetadigital.app.model.Utilizador
+import pt.cadernetadigital.app.notificacoes.Alarme
+import pt.cadernetadigital.app.notificacoes.Escolhas
+import pt.cadernetadigital.app.notificacoes.TipoEvento
 
 /**
  * Preferências guardadas no telemóvel (SharedPreferences).
@@ -78,7 +81,56 @@ class Preferencias(context: Context) {
         get() = prefs.getString(MODO, "B") ?: "B"
         set(valor) = prefs.edit { putString(MODO, valor) }
 
+    /** Notificações que a pessoa escolheu no Perfil. */
+    fun escolhas(instrutor: Boolean): Escolhas {
+        val omissao = Escolhas.porOmissao(instrutor)
+        return Escolhas(
+            antecedenciaMin = if (prefs.contains(NOTIF_ANTES)) prefs.getInt(NOTIF_ANTES, 0).takeIf { it > 0 } else omissao.antecedenciaMin,
+            soPrimeiraDoDia = prefs.getBoolean(NOTIF_PRIMEIRA, false),
+            desligados = prefs.getStringSet(NOTIF_DESLIGADOS, null).orEmpty()
+                .mapNotNull { n -> TipoEvento.entries.firstOrNull { it.name == n } }.toSet(),
+        )
+    }
+
+    fun guardarEscolhas(e: Escolhas) = prefs.edit {
+        putInt(NOTIF_ANTES, e.antecedenciaMin ?: 0)
+        putBoolean(NOTIF_PRIMEIRA, e.soPrimeiraDoDia)
+        putStringSet(NOTIF_DESLIGADOS, e.desligados.map { it.name }.toSet())
+    }
+
+    /** O que se sabia da agenda na última verificação. Null antes da primeira. */
+    var estadoNotificacoes: Set<String>?
+        get() = prefs.getStringSet(NOTIF_ESTADO, null)?.toSet()
+        set(valor) = prefs.edit { putStringSet(NOTIF_ESTADO, valor) }
+
+    /** Alarmes agendados, para os voltar a pôr depois de o telemóvel reiniciar. */
+    var alarmes: List<Alarme>
+        get() = prefs.getStringSet(NOTIF_ALARMES, null).orEmpty().mapNotNull { linha ->
+            val p = linha.split(SEP)
+            if (p.size != 4) return@mapNotNull null
+            Alarme(p[0], p[1].toLongOrNull() ?: return@mapNotNull null, p[2].ifEmpty { null }, p[3])
+        }
+        set(lista) = prefs.edit {
+            putStringSet(NOTIF_ALARMES, lista.map { listOf(it.id, it.quando, it.titulo.orEmpty(), it.texto).joinToString(SEP) }.toSet())
+        }
+
+    /** A permissão de notificações só se pede uma vez. */
+    var pediuNotificacoes: Boolean
+        get() = prefs.getBoolean(NOTIF_PEDIU, false)
+        set(valor) = prefs.edit { putBoolean(NOTIF_PEDIU, valor) }
+
+    fun limparNotificacoes() = prefs.edit {
+        listOf(NOTIF_ANTES, NOTIF_PRIMEIRA, NOTIF_DESLIGADOS, NOTIF_ESTADO, NOTIF_ALARMES).forEach(::remove)
+    }
+
     private companion object {
+        const val SEP = "\t"
+        const val NOTIF_ANTES = "notifAntecedencia"
+        const val NOTIF_PRIMEIRA = "notifSoPrimeira"
+        const val NOTIF_DESLIGADOS = "notifDesligados"
+        const val NOTIF_ESTADO = "notifEstado"
+        const val NOTIF_ALARMES = "notifAlarmes"
+        const val NOTIF_PEDIU = "notifPediu"
         const val MODO = "modoGravacao"
         const val DEF_MIN_AULAS = "defMinAulas"
         const val DEF_MIN_AVALIACOES = "defMinAvaliacoes"

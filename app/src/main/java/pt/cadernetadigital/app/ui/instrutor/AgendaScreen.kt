@@ -44,9 +44,13 @@ import pt.cadernetadigital.app.R
 import pt.cadernetadigital.app.model.EstadoMarcacao
 import pt.cadernetadigital.app.model.HorarioEscola
 import pt.cadernetadigital.app.model.Marcacao
+import pt.cadernetadigital.app.model.RespostaProposta
 import pt.cadernetadigital.app.model.Teorica
 import pt.cadernetadigital.app.model.grupoSeguido
 import pt.cadernetadigital.app.model.tentativa
+import pt.cadernetadigital.app.ui.componentes.Cartao
+import pt.cadernetadigital.app.ui.componentes.Chip
+import pt.cadernetadigital.app.ui.componentes.TipoChip
 import pt.cadernetadigital.app.ui.componentes.FaixaDias
 import pt.cadernetadigital.app.ui.componentes.diaCurto
 import pt.cadernetadigital.app.ui.dataEHora
@@ -68,6 +72,8 @@ fun AgendaScreen(
     aoAceitar: (Marcacao) -> Unit,
     aoCancelar: (Marcacao) -> Unit,
     aoAbrirTeorica: (String) -> Unit,
+    aoProporOutra: (RespostaProposta) -> Unit,
+    aoFecharResposta: (RespostaProposta) -> Unit,
 ) {
     val hoje = LocalDate.now(HorarioEscola.ZONA)
     val horario = LocalDefinicoes.current.horario
@@ -137,6 +143,16 @@ fun AgendaScreen(
                     },
                     aoAceitar = aoAceitar,
                     aoCancelar = aoCancelar,
+                )
+            }
+            if (estado.respostas.isNotEmpty()) {
+                CartaoRespostas(
+                    estado,
+                    aoVerDia = { r ->
+                        diaEscolhido = Instant.ofEpochMilli(r.inicio).atZone(HorarioEscola.ZONA).toLocalDate().toEpochDay()
+                    },
+                    aoProporOutra = aoProporOutra,
+                    aoFechar = aoFecharResposta,
                 )
             }
             // As horas ocupadas aparecem sempre, mesmo fora do horário (ex.: horário mudado depois de marcar).
@@ -237,6 +253,47 @@ private fun CartaoPedidos(
     }
 }
 
+/** Propostas que o aluno recusou ou deixou caducar. Saem com Ok. */
+@Composable
+private fun CartaoRespostas(
+    estado: InstrutorEstado,
+    aoVerDia: (RespostaProposta) -> Unit,
+    aoProporOutra: (RespostaProposta) -> Unit,
+    aoFechar: (RespostaProposta) -> Unit,
+) {
+    Cartao(Modifier.fillMaxWidth()) {
+        Text("Por remarcar", style = MaterialTheme.typography.titleMedium)
+        estado.respostas.forEach { r ->
+            Surface(
+                shape = MaterialTheme.shapes.medium,
+                border = BorderStroke(1.dp, Contorno),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = "Ver o dia") { aoVerDia(r) },
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(estado.nomeDoAluno(r.alunoId), style = MaterialTheme.typography.titleSmall)
+                            Text(
+                                dataEHora(r.inicio) + if (r.quantas > 1) ", ${r.quantas} aulas" else "",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        if (r.recusou) Chip("Recusou", TipoChip.AVISO) else Chip("Sem resposta")
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(shape = FormaBotao, onClick = { aoProporOutra(r) }, modifier = Modifier.weight(1f)) { Text("Propor outra") }
+                        OutlinedButton(shape = FormaBotao, onClick = { aoFechar(r) }, modifier = Modifier.weight(1f)) { Text("Ok") }
+                    }
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun LinhaHora(hora: String, conteudo: @Composable () -> Unit) {
     Row(verticalAlignment = Alignment.Top) {
@@ -328,6 +385,7 @@ private fun CartaoMarcacao(
     val nome = estado.nomeDoAluno(m.alunoId)
     val registada = estado.registada(m)
     val pedido = m.estado == EstadoMarcacao.PEDIDA
+    val proposta = m.estado == EstadoMarcacao.PROPOSTA
     // Aulas seguidas: só a primeira do grupo tem botões; as outras dizem que continuam.
     val grupo = grupoSeguido(m, estado.marcacoes)
     val posicao = grupo.indexOfFirst { it.id == m.id }
@@ -357,6 +415,11 @@ private fun CartaoMarcacao(
                         continuacao -> Text("${posicao + 1}.ª de ${grupo.size} aulas seguidas", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         registada -> Text("Aula registada", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         pedido -> Text("Pedido do aluno", style = MaterialTheme.typography.bodySmall, color = LaranjaTexto)
+                        proposta -> Text(
+                            if (grupo.size > 1) "À espera do aluno, ${grupo.size} aulas" else "À espera do aluno",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
                         grupo.size > 1 -> Text("${grupo.size} aulas seguidas", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         !comecou -> Text("Marcada", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
@@ -371,14 +434,14 @@ private fun CartaoMarcacao(
                     !pedido -> IconButton(onClick = { aoCancelar(m) }) {
                         Icon(
                             painterResource(R.drawable.ic_fechar),
-                            contentDescription = "Cancelar marcação",
+                            contentDescription = if (proposta) "Cancelar proposta" else "Cancelar marcação",
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                 }
             }
             when {
-                registada || continuacao || (!pedido && !comecou) -> Unit
+                registada || continuacao || proposta || (!pedido && !comecou) -> Unit
                 pedido -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(shape = FormaBotao, onClick = { aoAceitar(m) }, modifier = Modifier.weight(1f)) { Text("Aceitar") }
                     OutlinedButton(shape = FormaBotao, onClick = { aoCancelar(m) }, modifier = Modifier.weight(1f)) { Text("Recusar") }

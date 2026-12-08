@@ -32,7 +32,14 @@ export const DEFINICOES_PADRAO = Object.freeze({
   minTeoricas: 28, // aulas teóricas para ir ao exame de código
   teoricasPorHora: false, // uma teórica de 2 horas conta como 1 aula (false) ou 2 (true)
   maxSeguidas: 3, // até 3 aulas seguidas, que contam como 3 aulas
+  prazoProposta: 24, // horas que o aluno tem para responder a uma proposta
 });
+
+/** Proposta a que o aluno não respondeu a tempo: deixa de contar e o bloco fica livre. */
+export const caducou = (m, agora = Date.now()) => m.estado === "PROPOSTA" && (m.expiraEm ?? 0) <= agora;
+
+/** Um bloco está livre se não tem ocupação, ou se a ocupação é de uma proposta caducada. */
+export const ocupacaoLivre = (snap, agora = Date.now()) => !snap.exists() || (snap.data().expiraEm ?? Infinity) <= agora;
 
 /** Regra "pronto para exame" (igual à da app). aulas: [{ data, avaliacoes: { "6": 4 } }] */
 export function avaliarProntidao(aulas, definicoes = DEFINICOES_PADRAO) {
@@ -165,12 +172,12 @@ export const MAX_ERRADAS = 3;
 
 /**
  * Aulas seguidas: as marcações do mesmo aluno, instrutor e estado em blocos encostados a [m],
- * por ordem (a própria [m] incluída). Igual ao grupoSeguido da app.
+ * por ordem (a própria [m] incluída). Propostas só com o mesmo prazo. Igual ao grupoSeguido da app.
  */
 export function grupoSeguido(m, todas) {
   const porInicio = new Map(todas
     .filter((x) => x.alunoId === m.alunoId && x.instrutorId === m.instrutorId && x.estado === m.estado
-      && (x.exameId ?? null) === (m.exameId ?? null))
+      && (x.exameId ?? null) === (m.exameId ?? null) && (x.expiraEm ?? null) === (m.expiraEm ?? null))
     .map((x) => [x.inicio, x]));
   let primeiro = m.inicio;
   while (porInicio.has(primeiro - 3_600_000)) primeiro -= 3_600_000;

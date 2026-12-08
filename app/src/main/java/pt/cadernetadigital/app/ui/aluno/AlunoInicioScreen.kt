@@ -1,5 +1,6 @@
 package pt.cadernetadigital.app.ui.aluno
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -18,9 +19,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -33,7 +38,10 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import pt.cadernetadigital.app.R
+import pt.cadernetadigital.app.model.Aviso
 import pt.cadernetadigital.app.model.Competencias
+import pt.cadernetadigital.app.model.Marcacao
+import pt.cadernetadigital.app.model.TipoAviso
 import pt.cadernetadigital.app.model.TipoExame
 import pt.cadernetadigital.app.model.tentativa
 import pt.cadernetadigital.app.ui.componentes.Avatar
@@ -43,14 +51,13 @@ import pt.cadernetadigital.app.ui.componentes.Chip
 import pt.cadernetadigital.app.ui.componentes.EsqueletoCartoes
 import pt.cadernetadigital.app.ui.dataCurta
 import pt.cadernetadigital.app.ui.dataEHora
+import pt.cadernetadigital.app.ui.theme.Contorno
+import pt.cadernetadigital.app.ui.theme.FormaBotao
 import pt.cadernetadigital.app.ui.theme.Laranja
 import pt.cadernetadigital.app.ui.theme.LaranjaClaro
+import pt.cadernetadigital.app.ui.theme.LaranjaTexto
 import pt.cadernetadigital.app.ui.theme.VerdeClaro
 import pt.cadernetadigital.app.ui.theme.VerdeEscuro
-import pt.cadernetadigital.app.ui.theme.LaranjaTexto
-import pt.cadernetadigital.app.ui.theme.Contorno
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.material3.Surface
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -59,6 +66,10 @@ fun AlunoInicioScreen(
     aoAbrirProgresso: () -> Unit,
     aoAbrirPerfil: () -> Unit,
     aoAbrirAgenda: () -> Unit,
+    aoAceitarProposta: (Marcacao) -> Unit,
+    aoRecusarProposta: (Marcacao) -> Unit,
+    aoPedir: () -> Unit,
+    aoFecharAviso: (Aviso) -> Unit,
 ) {
     val nome = estado.aluno?.nome.orEmpty()
     val p = estado.prontidao
@@ -92,6 +103,12 @@ fun AlunoInicioScreen(
                 estado.aCarregar -> EsqueletoCartoes(3)
                 estado.erro != null -> CaixaErro(estado.erro)
                 else -> {
+                    // Propostas primeiro: são o que o aluno tem de responder.
+                    val propostas = estado.propostas
+                    if (propostas.isNotEmpty()) CartaoPropostas(propostas, aoAceitarProposta, aoRecusarProposta)
+                    // O mesmo aviso repetido (cancelada duas vezes) aparece uma vez só.
+                    estado.avisos.distinctBy { it.tipo to it.inicio }.forEach { CartaoAviso(it, aoPedir, aoFecharAviso) }
+
                     val proxima = estado.proximaAula
                     Surface(
                         color = if (proxima != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
@@ -244,6 +261,76 @@ fun AlunoInicioScreen(
                 }
             }
         }
+    }
+}
+
+/** Propostas do instrutor ou da secretaria, com Aceitar e Recusar. */
+@Composable
+private fun CartaoPropostas(
+    propostas: List<List<Marcacao>>,
+    aoAceitar: (Marcacao) -> Unit,
+    aoRecusar: (Marcacao) -> Unit,
+) {
+    Surface(color = LaranjaClaro, shape = MaterialTheme.shapes.large, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(
+                if (propostas.size == 1) "Proposta de aula" else "${propostas.size} propostas de aula",
+                style = MaterialTheme.typography.titleMedium,
+                color = LaranjaTexto,
+            )
+            propostas.forEach { grupo ->
+                val m = grupo.first()
+                Surface(color = MaterialTheme.colorScheme.surface, shape = MaterialTheme.shapes.medium) {
+                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Column {
+                            Text(dataEHora(m.inicio), style = MaterialTheme.typography.titleSmall)
+                            Text(
+                                (if (grupo.size > 1) "${grupo.size} aulas seguidas. " else "") +
+                                    "Responde até ${dataEHora(m.expiraEm ?: m.inicio)}",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        BotoesProposta(aoAceitar = { aoAceitar(m) }, aoRecusar = { aoRecusar(m) })
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Uma aula que o instrutor ou a secretaria recusaram ou cancelaram. Sai com Ok. */
+@Composable
+private fun CartaoAviso(aviso: Aviso, aoPedir: () -> Unit, aoFechar: (Aviso) -> Unit) {
+    Cartao(Modifier.fillMaxWidth()) {
+        Column {
+            Text(
+                when (aviso.tipo) {
+                    TipoAviso.PEDIDO_RECUSADO -> "Pedido recusado"
+                    TipoAviso.PROPOSTA_CANCELADA -> "Proposta cancelada"
+                    else -> if (aviso.quantas > 1) "Aulas canceladas" else "Aula cancelada"
+                },
+                style = MaterialTheme.typography.titleMedium,
+            )
+            Text(
+                dataEHora(aviso.inicio) + if (aviso.quantas > 1) ", ${aviso.quantas} aulas." else ".",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(shape = FormaBotao, onClick = aoPedir, modifier = Modifier.weight(1f)) { Text("Pedir outra hora") }
+            TextButton(onClick = { aoFechar(aviso) }) { Text("Ok") }
+        }
+    }
+}
+
+/** Aceitar e Recusar uma proposta, lado a lado. */
+@Composable
+fun BotoesProposta(aoAceitar: () -> Unit, aoRecusar: () -> Unit) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Button(shape = FormaBotao, onClick = aoAceitar, modifier = Modifier.weight(1f)) { Text("Aceitar") }
+        OutlinedButton(shape = FormaBotao, onClick = aoRecusar, modifier = Modifier.weight(1f)) { Text("Recusar") }
     }
 }
 

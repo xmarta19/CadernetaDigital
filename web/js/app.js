@@ -3,7 +3,7 @@ import {
   auth, db, onAuthStateChanged, signInWithEmailAndPassword, signInWithPopup, GoogleAuthProvider, signOut,
   doc, getDoc, collection, onSnapshot, writeBatch,
 } from "./firebase.js";
-import { esc, iniciais, DEFINICOES_PADRAO, grupoSeguido } from "./util.js";
+import { esc, iniciais, DEFINICOES_PADRAO, grupoSeguido, caducou } from "./util.js";
 import { paginaResumo } from "./paginas/resumo.js";
 import { paginaCalendario } from "./paginas/calendario.js";
 import { paginaAlunos } from "./paginas/alunos.js";
@@ -24,7 +24,10 @@ const raiz = document.getElementById("app");
 export const dados = {
   eu: null, // { uid, nome, role }
   users: [],
-  marcacoes: [],
+  todasMarcacoes: [], // como vêm do Firestore, com as propostas caducadas
+  marcacoes: [], // sem as propostas caducadas (o bloco delas está livre)
+  semResposta: [], // propostas caducadas de aulas que ainda não passaram
+  avisos: [], // aulas que saíram da agenda por decisão de outra pessoa
   resumos: [],
   estatisticas: [],
   convites: [],
@@ -71,6 +74,25 @@ export const codigoAprovado = (alunoId) => codigos().some((e) => e.alunoId === a
 /** Exames que já começaram e ainda não têm resultado, do mais antigo para o mais recente. */
 export const examesPorRegistar = () =>
   dados.exames.filter((e) => !e.resultado && e.inicio <= Date.now()).sort((a, b) => a.inicio - b.inicio);
+/**
+ * Respostas às propostas que o painel mostra: recusadas (avisos) e sem resposta (caducadas).
+ * Cada uma: { id, recusou, alunoId, instrutorId, inicio, quantas, ids }.
+ */
+export const respostas = () => {
+  const agora = Date.now();
+  const recusadas = dados.avisos
+    .filter((a) => a.tipo === "PROPOSTA_RECUSADA" && a.inicio > agora)
+    .map((a) => ({ ...a, recusou: true, ids: [] }));
+  const vistas = new Set();
+  const semResposta = [];
+  for (const m of [...dados.semResposta].sort((a, b) => a.inicio - b.inicio)) {
+    if (vistas.has(m.id)) continue;
+    const grupo = grupoSeguido(m, dados.semResposta);
+    grupo.forEach((x) => vistas.add(x.id));
+    semResposta.push({ id: m.id, recusou: false, alunoId: m.alunoId, instrutorId: m.instrutorId, inicio: m.inicio, quantas: grupo.length, ids: grupo.map((x) => x.id) });
+  }
+  return [...recusadas, ...semResposta].sort((a, b) => a.inicio - b.inicio);
+};
 export const pedidosPorResponder = () =>
   dados.marcacoes.filter((m) => m.estado === "PEDIDA" && m.inicio > Date.now()).sort((a, b) => a.inicio - b.inicio);
 
@@ -94,6 +116,11 @@ export function mensagemDeErro(e) {
 
 // Login
 
+const OLHO_PATH = `<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/>`;
+const svgOlho = (extra = "") => `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${OLHO_PATH}${extra}</svg>`;
+const OLHO = svgOlho();
+const OLHO_FECHADO = svgOlho(`<path d="M3 3l18 18"/>`);
+
 function mostrarLogin(erro = "") {
   raiz.innerHTML = `
     <main class="login">
@@ -104,7 +131,10 @@ function mostrarLogin(erro = "") {
           <input id="email" type="email" autocomplete="username" required>
         </label>
         <label class="campo">Password
-          <input id="password" type="password" autocomplete="current-password" required>
+          <span class="com-olho">
+            <input id="password" type="password" autocomplete="current-password" required>
+            <button type="button" id="ver-password" aria-label="Mostrar password">${OLHO}</button>
+          </span>
         </label>
         ${erro ? `<div class="erro" role="alert">${esc(erro)}</div>` : ""}
         <button class="botao largo" type="submit">Entrar</button>
@@ -125,6 +155,13 @@ function mostrarLogin(erro = "") {
       mostrarLogin(c.includes("invalid") || c.includes("wrong") || c.includes("user-not-found")
         ? "Email ou password errados." : mensagemDeErro(e));
     }
+  });
+  document.getElementById("ver-password").addEventListener("click", (ev) => {
+    const campo = document.getElementById("password");
+    const ver = campo.type === "password";
+    campo.type = ver ? "text" : "password";
+    ev.currentTarget.innerHTML = ver ? OLHO_FECHADO : OLHO;
+    ev.currentTarget.setAttribute("aria-label", ver ? "Esconder password" : "Mostrar password");
   });
   document.getElementById("google").addEventListener("click", async () => {
     try {
@@ -193,12 +230,12 @@ onAuthStateChanged(auth, async (user) => {
 
 /** Liga as coleções ao estado. Cada alteração no Firestore volta a desenhar a página. */
 function ouvirDados() {
-  const ouvir = (nome, transformar = (d) => ({ id: d.id, ...d.data() })) => {
+  const ouvir = (nome, chave = nome) => {
     pararDeOuvir.push(
       onSnapshot(
         collection(db, nome),
         (snap) => {
-          dados[nome] = snap.docs.map(transformar);
+          dados[chave] = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
           carregadas.add(nome);
           if (nome === "users" || nome === "nomes") manterNomes();
           desenhar();
@@ -211,7 +248,8 @@ function ouvirDados() {
     );
   };
   ouvir("users");
-  ouvir("marcacoes");
+  ouvir("marcacoes", "todasMarcacoes");
+  ouvir("avisos");
   ouvir("resumos");
   ouvir("estatisticas");
   ouvir("convites");
@@ -265,6 +303,14 @@ let paginaAtiva = null;
 /** Desenha o menu e a página atual. As páginas podem guardar o seu estado entre desenhos. */
 export function desenhar() {
   if (!dados.eu) return;
+  // As propostas caducadas saem da agenda (o bloco fica livre) e passam a "sem resposta".
+  // Volta a desenhar quando caducar a próxima, mesmo sem dados novos.
+  const agora = Date.now();
+  dados.marcacoes = dados.todasMarcacoes.filter((m) => !caducou(m, agora));
+  dados.semResposta = dados.todasMarcacoes.filter((m) => caducou(m, agora) && m.inicio > agora);
+  clearTimeout(desenhar.prazo);
+  const prazos = dados.marcacoes.filter((m) => m.estado === "PROPOSTA").map((m) => m.expiraEm);
+  if (prazos.length) desenhar.prazo = setTimeout(desenhar, Math.min(...prazos) - Date.now() + 500);
   const { nome, parametro } = rotaAtual();
   const def = PAGINAS[nome];
   const pedidos = gruposDePedidos().length;

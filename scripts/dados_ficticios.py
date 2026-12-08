@@ -70,6 +70,7 @@ PADRAO = {
     "maxSeguidas": 3,
     "minTeoricas": 28,
     "teoricasPorHora": False,
+    "prazoProposta": 24,
 }
 
 HORA_MS = 3_600_000
@@ -302,7 +303,8 @@ class Gerador:
     def marcacoes_futuras(self, aluno_id, instrutor_id, fase):
         """
         De amanhã até ao fim da semana de [ate]: algumas aulas por semana (às vezes 2 seguidas)
-        e, de vez em quando, um pedido do aluno por responder.
+        e, de vez em quando, um pedido do aluno ou uma proposta do instrutor por responder
+        (algumas já caducadas, que deixam a hora livre).
         """
         if fase == "parado":
             return []
@@ -317,12 +319,43 @@ class Gerador:
                 inicio = self.bloco_livre(instrutor_id, d, numero)
                 if inicio is None:
                     continue
-                pedido = self.r.random() < 0.15
-                estado, por = ("PEDIDA", aluno_id) if pedido else ("MARCADA", instrutor_id)
+                sorte = self.r.random()
+                expira = None
+                if sorte < 0.15:
+                    estado, por = "PEDIDA", aluno_id
+                elif sorte < 0.28:
+                    estado, por = "PROPOSTA", instrutor_id
+                    prazo = self.d.get("prazoProposta", 24) * HORA_MS
+                    # Uma em cada quatro já caducou (o aluno não respondeu a tempo).
+                    expira = self.agora_ms - 3 * HORA_MS if sorte < 0.18 else min(inicio, self.agora_ms + prazo)
+                else:
+                    estado, por = "MARCADA", instrutor_id
                 for k in range(numero):
-                    resultado.append(self.marcacao(aluno_id, instrutor_id, inicio + k * 3_600_000, estado, por))
+                    m = self.marcacao(aluno_id, instrutor_id, inicio + k * 3_600_000, estado, por)
+                    if expira is not None:
+                        m["expiraEm"] = expira
+                        m["criadoEm"] = min(m["criadoEm"], expira - HORA_MS)
+                    resultado.append(m)
             dia = semana[-1] + dt.timedelta(days=1)
         return resultado
+
+    def aviso(self, aluno_id, instrutor_id, fase):
+        """
+        De vez em quando, uma aula que saiu da agenda nos próximos dias: uma proposta que o aluno recusou
+        (aviso para o instrutor) ou um pedido recusado ou aula cancelada (aviso para o aluno). A hora fica livre.
+        """
+        if fase == "parado" or self.r.random() > 0.35:
+            return None
+        dia = self.dia_aberto(self.hoje + dt.timedelta(days=self.r.randint(2, 9)))
+        inicio = self.bloco_livre(instrutor_id, dia)
+        if inicio is None:
+            return None
+        tipo = self.r.choice(["PROPOSTA_RECUSADA", "PROPOSTA_RECUSADA", "PEDIDO_RECUSADO", "AULA_CANCELADA"])
+        return {
+            "tipo": tipo, "alunoId": aluno_id, "instrutorId": instrutor_id, "inicio": inicio, "quantas": 1,
+            "criadoPor": aluno_id if tipo == "PROPOSTA_RECUSADA" else instrutor_id,
+            "criadoEm": self.agora_ms - self.r.randint(1, 30) * HORA_MS,
+        }
 
     def marcacao(self, aluno_id, instrutor_id, inicio, estado, criada_por, lesson_id=None):
         m = {
@@ -655,8 +688,12 @@ def criar(db, base, password, ate=None):
         for m in g.marcacoes_futuras(aluno_id, instrutor_id, fase):
             mid = f"{instrutor_id}_{m['inicio']}"
             ops.append(("set", db.collection("marcacoes").document(mid), m))
+            prazo = {"expiraEm": m["expiraEm"]} if "expiraEm" in m else {}
             ops.append(("set", db.collection("ocupacao").document(mid),
-                        {"instrutorId": instrutor_id, "inicio": m["inicio"]}))
+                        {"instrutorId": instrutor_id, "inicio": m["inicio"], **prazo}))
+        aviso = g.aviso(aluno_id, instrutor_id, fase)
+        if aviso:
+            ops.append(("set", db.collection("avisos").document(), aviso))
 
     # Exames: o prático ocupa a agenda do instrutor (marcações com exameId), o código não ocupa ninguém.
     exames = g.exames([(a, i, f) for a, i, f, ativo in alunos if ativo], secretaria)
@@ -721,14 +758,15 @@ def garantir_admin(db, base, pedir_password=getpass.getpass):
 
 
 # Coleções que o --apagar esvazia. Os perfis (users) e as definições da escola (escola) ficam.
-DADOS = ["lessons", "marcacoes", "ocupacao", "resumos", "estatisticas", "convites", "ativacoes", "teoricas", "exames", "nomes"]
+DADOS = ["lessons", "marcacoes", "ocupacao", "avisos", "resumos", "estatisticas", "convites", "ativacoes", "teoricas", "exames",
+         "nomes"]
 
 
 def apagar(db, base):
     """
     Deixa a base de dados limpa: fica só o perfil de admin (para continuares a entrar no painel)
     e as definições da escola. Sai tudo o resto: aulas, marcações, teóricas, exames, resumos, estatísticas,
-    convites, códigos, os outros perfis e as contas demo-. Voltar a correr o script repõe as contas base.
+    avisos, convites, códigos, os outros perfis e as contas demo-. Voltar a correr o script repõe as contas base.
     """
     # Primeiro o admin (criado se não houver), para nunca ficares sem acesso ao painel.
     admin_uid = garantir_admin(db, base)
@@ -743,12 +781,12 @@ def apagar(db, base):
           f"Ficou {ficaram} perfil (o admin) e as definições da escola.")
 
 
-COLECOES = ["users", "lessons", "resumos", "estatisticas", "marcacoes", "ocupacao", "convites", "ativacoes", "escola",
-            "teoricas", "exames", "nomes"]
+COLECOES = ["users", "lessons", "resumos", "estatisticas", "marcacoes", "ocupacao", "avisos", "convites", "ativacoes",
+            "escola", "teoricas", "exames", "nomes"]
 
 
 def limpar_tudo(db):
-    """Esvazia o Firestore todo e apaga as contas demo-. As contas base continuam no Authentication."""
+    """Esvazia o Firestore inteiro e apaga as contas demo-. As contas base continuam no Authentication."""
     if input("Isto apaga TODOS os dados do Firestore. Escreve 'sim' para continuar: ").strip().lower() != "sim":
         print("Cancelado.")
         return
@@ -766,7 +804,7 @@ def main():
     p.add_argument("--base", default="scripts/contas-base.json", help="ficheiro com as contas base")
     p.add_argument("--apagar", action="store_true",
                    help="deixa a base de dados limpa: só fica o admin e as definições da escola")
-    p.add_argument("--limpar-tudo", action="store_true", help="esvazia o Firestore todo (pede confirmação)")
+    p.add_argument("--limpar-tudo", action="store_true", help="esvazia o Firestore inteiro (pede confirmação)")
     p.add_argument("--password", action="store_true", help="pede uma password para as contas criadas")
     p.add_argument("--ate", type=dt.date.fromisoformat, help="marcações até à semana deste dia (AAAA-MM-DD)")
     a = p.parse_args()

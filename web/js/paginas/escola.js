@@ -90,6 +90,11 @@ export function paginaEscola(raiz, _parametro, estado) {
               <option value="sim" ${f.teoricasPorHora ? "selected" : ""}>Conta 2 aulas</option>
             </select>
           </label>
+          <label class="campo">Resposta a uma proposta
+            <select id="d-prazo-proposta">
+              ${PRAZOS.map((h) => `<option value="${h}" ${Number(f.prazoProposta) === h ? "selected" : ""}>Até ${h} horas</option>`).join("")}
+            </select>
+          </label>
         </div>
       </section>
 
@@ -108,6 +113,7 @@ export function paginaEscola(raiz, _parametro, estado) {
   raiz.querySelector("#d-seguidas").addEventListener("change", (e) => { f.maxSeguidas = e.target.value; editado(); });
   raiz.querySelector("#d-min-teoricas").addEventListener("input", (e) => { f.minTeoricas = e.target.value; editado(); });
   raiz.querySelector("#d-teoricas-hora").addEventListener("change", (e) => { f.teoricasPorHora = e.target.value === "sim"; editado(); });
+  raiz.querySelector("#d-prazo-proposta").addEventListener("change", (e) => { f.prazoProposta = e.target.value; editado(); });
   raiz.querySelectorAll("[data-aberto]").forEach((c) =>
     c.addEventListener("change", () => {
       const dia = c.dataset.aberto;
@@ -157,8 +163,12 @@ function copiar(d) {
     maxSeguidas: d.maxSeguidas,
     minTeoricas: d.minTeoricas,
     teoricasPorHora: d.teoricasPorHora === true,
+    prazoProposta: d.prazoProposta,
   };
 }
+
+/** Horas que o aluno pode ter para aceitar uma proposta. */
+const PRAZOS = [12, 24, 48, 72];
 
 function seletor(atributo, valor, de, ate, desligado, rotulo) {
   const opcoes = [];
@@ -191,5 +201,9 @@ function validar(f) {
                     ? "As teóricas para ir ao código têm de ser um número inteiro entre 1 e 100."
                     : null;
   const teoricasPorHora = f.teoricasPorHora === true;
-  return { erro, valores: { nome, minAulas, minAvaliacoes, mediaMinima, horario, duracaoAula, maxSeguidas, minTeoricas, teoricasPorHora } };
+  const prazoProposta = PRAZOS.includes(Number(f.prazoProposta)) ? Number(f.prazoProposta) : 24;
+  return {
+    erro,
+    valores: { nome, minAulas, minAvaliacoes, mediaMinima, horario, duracaoAula, maxSeguidas, minTeoricas, teoricasPorHora, prazoProposta },
+  };
 }

@@ -1,8 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- Lembretes à hora certa: USE_EXACT_ALARM (Android 13+) é dada sem perguntar;
+         no Android 12 é SCHEDULE_EXACT_ALARM, também dada à partida.
+         Na Google Play é permitida a apps de agenda: os lembretes das aulas são a função principal. -->
+    <uses-permission
+        android:name="android.permission.USE_EXACT_ALARM"
+        tools:ignore="ExactAlarmPolicy" />
+    <uses-permission
+        android:name="android.permission.SCHEDULE_EXACT_ALARM"
+        android:maxSdkVersion="32" />
 
     <!-- Sem cópias de segurança automáticas: os dados dos alunos guardados no telemóvel
          não devem ir para a cópia na nuvem de quem usa o telemóvel.
@@ -28,6 +40,19 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- Lembretes das aulas e voltar a pô-los depois de o telemóvel reiniciar. -->
+        <receiver
+            android:name=".notificacoes.AlarmeReceiver"
+            android:exported="false" />
+        <receiver
+            android:name=".notificacoes.ArranqueReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
 
         <!-- Partilha da ficha em PDF com outras apps (guardar em Ficheiros, Drive, email). -->
         <provider

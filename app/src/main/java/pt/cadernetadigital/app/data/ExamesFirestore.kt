@@ -2,9 +2,11 @@ package pt.cadernetadigital.app.data
 
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.Source
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.tasks.await
 import pt.cadernetadigital.app.model.Exame
 import pt.cadernetadigital.app.model.ResultadoExame
 import pt.cadernetadigital.app.model.TipoExame
@@ -18,6 +20,10 @@ class ExamesFirestore(private val db: FirebaseFirestore) {
 
     /** Todos os exames de código da escola (o instrutor conta os de quem foi às teóricas dele). */
     fun codigos(): Flow<List<Exame>> = ouvir("tipo", "codigo")
+
+    /** Exames do aluno, lidos de uma vez do servidor (notificações). */
+    suspend fun lerDoAluno(alunoId: String): List<Exame> =
+        db.collection("exames").whereEqualTo("alunoId", alunoId).get(Source.SERVER).await().documents.mapNotNull(::paraExame)
 
     private fun ouvir(campo: String, valor: String): Flow<List<Exame>> = callbackFlow {
         val registo = db.collection("exames").whereEqualTo(campo, valor).addSnapshotListener { snap, erro ->
