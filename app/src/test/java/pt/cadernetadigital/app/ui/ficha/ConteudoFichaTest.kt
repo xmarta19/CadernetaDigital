@@ -51,6 +51,15 @@ class ConteudoFichaTest {
     }
 
     @Test
+    fun semRedeAFichaDizDeQuandoSaoOsDados() {
+        fun data(dadosDe: Long?) =
+            (conteudoFichaInstrutor(instrutor, emptyList(), agora, dadosDe = dadosDe).first() as Bloco.Cabecalho).data
+        assertEquals("15 jan 2027", data(null))
+        assertEquals("15 jan 2027", data(agora))
+        assertEquals("Dados de 13 jan 2027", data(agora - 2 * dia))
+    }
+
+    @Test
     fun registoDeAulasUmaLinhaPorMes() {
         val aulas = listOf(aula(1, mapOf(6 to 3)), aula(1, mapOf(6 to 3)).copy(id = "y", numeroAulas = 2), aula(40, mapOf(6 to 3)))
         val meses = registoPorMes(aulas)

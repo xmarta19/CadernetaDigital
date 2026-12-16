@@ -82,6 +82,7 @@ fun RegistarAulaScreen(
     ocupados: Set<Long>,
     aoVoltar: () -> Unit,
     aoGuardar: () -> Unit,
+    semLigacao: Boolean,
     aoMarcarProxima: (inicio: Long) -> Unit,
     viewModel: RegistarAulaViewModel = viewModel(factory = RegistarAulaViewModel.Factory),
 ) {
@@ -191,7 +192,8 @@ fun RegistarAulaScreen(
                 modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Observações" },
             )
 
-            if (sugestoes.isNotEmpty()) {
+            // Marcar precisa de rede.
+            if (sugestoes.isNotEmpty() && !semLigacao) {
                 Spacer(Modifier.height(6.dp))
                 Titulo("Marcar a próxima aula")
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -213,7 +215,7 @@ fun RegistarAulaScreen(
                 Button(
                     shape = FormaBotao,
                     colors = coresAcaoPrincipal(),
-                    onClick = { viewModel.guardar(item?.aulas.orEmpty()) },
+                    onClick = { viewModel.guardar() },
                     enabled = !estado.aGuardar,
                     modifier = Modifier.fillMaxWidth().height(54.dp),
                 ) {
@@ -230,13 +232,13 @@ fun RegistarAulaScreen(
             }
         }
     }
-    ConfirmacaoGuardada(visivel = estado.guardada, modo = viewModel.modo)
+    ConfirmacaoGuardada(visivel = estado.guardada, semLigacao = semLigacao)
     }
 }
 
 /** Confirmação curta depois de guardar: um visto que aparece a crescer, por cima do ecrã. */
 @Composable
-private fun ConfirmacaoGuardada(visivel: Boolean, modo: String) {
+private fun ConfirmacaoGuardada(visivel: Boolean, semLigacao: Boolean) {
     AnimatedVisibility(visible = visivel, enter = fadeIn(), modifier = Modifier.fillMaxSize()) {
         val escala = remember { Animatable(0.6f) }
         LaunchedEffect(Unit) { escala.animateTo(1f, spring(dampingRatio = 0.5f, stiffness = 400f)) }
@@ -264,11 +266,13 @@ private fun ConfirmacaoGuardada(visivel: Boolean, modo: String) {
                     )
                 }
                 Text("Aula guardada", style = MaterialTheme.typography.titleLarge)
-                Text(
-                    if (modo == "A") "Já está no servidor." else "Fica no telemóvel e é enviada quando houver rede.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                if (semLigacao) {
+                    Text(
+                        "É enviada quando houver rede.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
         }
     }

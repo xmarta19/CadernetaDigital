@@ -77,5 +77,6 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         super.onStop()
         CadernetaApp.emPrimeiroPlano = false
+        (application as CadernetaApp).container.marcarAtualizado()
     }
 }

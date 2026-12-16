@@ -1,18 +1,23 @@
 package pt.cadernetadigital.app
 
 import android.content.Context
+import android.util.Log
 import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreSettings
-import com.google.firebase.firestore.MemoryCacheSettings
+import com.google.firebase.firestore.PersistentCacheSettings
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.tasks.await
 import pt.cadernetadigital.app.data.EscolaFirestore
 import pt.cadernetadigital.app.data.ExamesFirestore
 import pt.cadernetadigital.app.data.TeoricasFirestore
@@ -21,18 +26,18 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import pt.cadernetadigital.app.data.AulasFirestore
 import pt.cadernetadigital.app.data.ContaDesativadaException
+import pt.cadernetadigital.app.data.CopiaLocal
 import pt.cadernetadigital.app.data.AuthRepository
-import pt.cadernetadigital.app.data.LessonRepository
 import pt.cadernetadigital.app.data.MarcacoesFirestore
-import pt.cadernetadigital.app.data.OfflineLessonRepository
-import pt.cadernetadigital.app.data.OnlineLessonRepository
 import pt.cadernetadigital.app.data.Preferencias
 import pt.cadernetadigital.app.data.Rede
+import pt.cadernetadigital.app.data.RegistosLocais
 import pt.cadernetadigital.app.data.UserRepository
 import pt.cadernetadigital.app.data.local.AppDatabase
 import pt.cadernetadigital.app.model.Perfil
 import pt.cadernetadigital.app.model.Utilizador
 import pt.cadernetadigital.app.notificacoes.desligarNotificacoes
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * Injeção de dependências manual (sem Hilt).
@@ -46,27 +51,44 @@ class AppContainer(context: Context) {
 
     private val auth: FirebaseAuth by lazy { FirebaseAuth.getInstance() }
 
-    // Sem cache em disco: as definições do Firestore não podem mudar depois do primeiro uso,
-    // por isso a cache offline do modo B é feita com o Room (ver docs/decisoes.md).
-    private val firestore: FirebaseFirestore by lazy {
-        FirebaseFirestore.getInstance().apply {
+    /**
+     * Tudo o que fala com o Firestore. Guarda no telemóvel o que já se viu, para ler sem rede.
+     * Ao terminar a sessão essa cópia é apagada e cria-se outro.
+     */
+    private inner class Servidor {
+        val firestore: FirebaseFirestore = FirebaseFirestore.getInstance().apply {
             firestoreSettings = FirebaseFirestoreSettings.Builder()
-                .setLocalCacheSettings(MemoryCacheSettings.newBuilder().build())
+                .setLocalCacheSettings(PersistentCacheSettings.newBuilder().build())
                 .build()
         }
+        val utilizadores = UserRepository(firestore, preferencias)
+        val aulas = AulasFirestore(firestore) { _definicoes.value }
+        val marcacoes = MarcacoesFirestore(firestore)
+        val exames = ExamesFirestore(firestore)
+        val teoricas = TeoricasFirestore(firestore)
+        val escola = EscolaFirestore(firestore)
     }
+
+    private var servidorAtual: Servidor? = null
+    private val servidor: Servidor
+        get() = synchronized(this) { servidorAtual ?: Servidor().also { servidorAtual = it } }
+
+    val userRepository get() = servidor.utilizadores
+    val aulasFirestore get() = servidor.aulas
+    val marcacoesFirestore get() = servidor.marcacoes
+    val examesFirestore get() = servidor.exames
+    val teoricasFirestore get() = servidor.teoricas
 
     private val db by lazy { AppDatabase.criar(appContext) }
     val alunoDao by lazy { db.alunoDao() }
     val aulaDao by lazy { db.aulaDao() }
     val marcacaoDao by lazy { db.marcacaoDao() }
+    val presencasDao by lazy { db.presencasDao() }
+    val registos by lazy { RegistosLocais(appContext, aulaDao, presencasDao) }
 
     val preferencias by lazy { Preferencias(appContext) }
     val authRepository by lazy { AuthRepository(auth) }
-    val userRepository by lazy { UserRepository(firestore, preferencias) }
     val rede by lazy { Rede(appContext) }
-    val aulasFirestore by lazy { AulasFirestore(firestore) { _definicoes.value } }
-    private val escolaFirestore by lazy { EscolaFirestore(firestore) }
 
     private val _definicoes by lazy { MutableStateFlow(preferencias.definicoes()) }
 
@@ -75,42 +97,49 @@ class AppContainer(context: Context) {
 
     private val escopo = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var ouvirDefinicoesJob: Job? = null
+    private var emDia = false
+    private val _copiaLocal = MutableStateFlow<CopiaLocal?>(null)
 
-    /** Começa a ouvir as definições da escola no Firestore (uma vez por sessão). Sem rede, fica o que está guardado. */
+    /** Null com os dados em dia. Senão, o que se vê é a cópia do telemóvel. */
+    val copiaLocal: StateFlow<CopiaLocal?> = _copiaLocal.asStateFlow()
+
+    /**
+     * Ouve as definições da escola (uma vez por sessão). Todos os perfis as leem, por isso esta
+     * leitura também diz se há ligação ao servidor.
+     */
     fun ouvirDefinicoes() {
         if (!firebaseConfigurado || ouvirDefinicoesJob?.isActive == true) return
         ouvirDefinicoesJob = escopo.launch {
             try {
-                escolaFirestore.definicoes().collect { d ->
-                    _definicoes.value = d
-                    preferencias.guardarDefinicoes(d)
+                servidor.escola.definicoes().collectLatest { leitura ->
+                    (leitura.dados ?: DefinicoesEscola().takeIf { leitura.doServidor })?.let { d ->
+                        _definicoes.value = d
+                        preferencias.guardarDefinicoes(d)
+                    }
+                    if (leitura.doServidor) {
+                        emDia = true
+                        marcarAtualizado()
+                        _copiaLocal.value = null
+                    } else {
+                        marcarAtualizado()
+                        emDia = false
+                        // Ao abrir, a cópia aparece primeiro e o servidor responde logo a seguir.
+                        if (rede.temInternet()) delay(5.seconds)
+                        _copiaLocal.value = CopiaLocal(preferencias.atualizadoEm)
+                    }
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
-                android.util.Log.w("Escola", "Não foi possível ler as definições da escola", e)
+                Log.w("Escola", "Não foi possível ler as definições da escola", e)
             }
         }
     }
-    val marcacoesFirestore by lazy { MarcacoesFirestore(firestore) }
-    val examesFirestore by lazy { ExamesFirestore(firestore) }
-    val teoricasFirestore by lazy { TeoricasFirestore(firestore) }
 
-    private val online by lazy { OnlineLessonRepository(aulasFirestore, aulaDao, rede) }
-    private val offline by lazy { OfflineLessonRepository(appContext, aulaDao) }
-
-    private val _modoGravacao = MutableStateFlow(preferencias.modoGravacao)
-
-    /** "A" (só online) ou "B" (offline-first). Trocado nas definições, para comparar as duas abordagens. */
-    val modoGravacao: StateFlow<String> = _modoGravacao.asStateFlow()
-
-    fun mudarModoGravacao(modo: String) {
-        require(modo == "A" || modo == "B")
-        preferencias.modoGravacao = modo
-        _modoGravacao.value = modo
+    /** Com a ligação ativa, o que está no telemóvel está certo até este momento. */
+    fun marcarAtualizado() {
+        if (emDia) preferencias.atualizadoEm = System.currentTimeMillis()
     }
-
-    /** Repositório da abordagem escolhida neste momento. */
-    val lessonRepository: LessonRepository
-        get() = if (_modoGravacao.value == "A") online else offline
 
     /** Quem já tem sessão iniciada (guardado no telemóvel), ou null se tiver de fazer login. */
     fun utilizadorAtual(): Utilizador? {
@@ -134,7 +163,7 @@ class AppContainer(context: Context) {
             avisoLogin = MENSAGEM_DESATIVADA
             false
         } catch (e: Exception) {
-            android.util.Log.w("Perfil", "Não foi possível atualizar o perfil", e)
+            Log.w("Perfil", "Não foi possível atualizar o perfil", e)
             true
         }
     }
@@ -153,7 +182,7 @@ class AppContainer(context: Context) {
 
     /**
      * Termina a sessão e apaga os dados guardados no telemóvel.
-     * Quem chama tem de garantir antes que não há aulas pendentes (ver Definições).
+     * Quem chama tem de garantir antes que não há registos por enviar (ver Definições).
      */
     suspend fun terminarSessaoEApagarDados() {
         terminarSessao()
@@ -161,6 +190,21 @@ class AppContainer(context: Context) {
         alunoDao.apagarTudo()
         aulaDao.apagarTudo()
         marcacaoDao.apagarTudo()
+        presencasDao.apagarTudo()
+        apagarCopiaDoFirestore()
+    }
+
+    private suspend fun apagarCopiaDoFirestore() {
+        if (!firebaseConfigurado) return
+        try {
+            servidor.firestore.terminate().await()
+            servidor.firestore.clearPersistence().await()
+        } catch (e: Exception) {
+            Log.w("Sessao", "A cópia do Firestore não foi apagada", e)
+        } finally {
+            // Só agora: um Servidor novo a meio abria a cópia que se está a apagar.
+            synchronized(this) { servidorAtual = null }
+        }
     }
 
     /** Toque numa notificação com a app aberta: volta ao primeiro separador. */
@@ -168,6 +212,9 @@ class AppContainer(context: Context) {
 
     fun terminarSessao() {
         ouvirDefinicoesJob?.cancel()
+        emDia = false
+        _copiaLocal.value = null
+        preferencias.atualizadoEm = null
         if (firebaseConfigurado) authRepository.sair()
         userRepository.limparUtilizadorGuardado()
         // Depois de sair: uma verificação a meio já não volta a pôr nada.

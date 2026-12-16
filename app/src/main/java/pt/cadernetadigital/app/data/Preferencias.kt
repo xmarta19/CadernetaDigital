@@ -76,10 +76,10 @@ class Preferencias(context: Context) {
         )
     }
 
-    /** Abordagem de gravação das aulas ("A" ou "B"), escolhida nas definições. Por omissão, B. */
-    var modoGravacao: String
-        get() = prefs.getString(MODO, "B") ?: "B"
-        set(valor) = prefs.edit { putString(MODO, valor) }
+    /** Última vez que os dados vieram do servidor, ou null se ainda não vieram. */
+    var atualizadoEm: Long?
+        get() = prefs.getLong(ATUALIZADO, 0).takeIf { it > 0 }
+        set(valor) = prefs.edit { if (valor == null) remove(ATUALIZADO) else putLong(ATUALIZADO, valor) }
 
     /** Notificações que a pessoa escolheu no Perfil. */
     fun escolhas(instrutor: Boolean): Escolhas {
@@ -131,7 +131,7 @@ class Preferencias(context: Context) {
         const val NOTIF_ESTADO = "notifEstado"
         const val NOTIF_ALARMES = "notifAlarmes"
         const val NOTIF_PEDIU = "notifPediu"
-        const val MODO = "modoGravacao"
+        const val ATUALIZADO = "atualizadoEm"
         const val DEF_MIN_AULAS = "defMinAulas"
         const val DEF_MIN_AVALIACOES = "defMinAvaliacoes"
         const val DEF_MEDIA = "defMediaMinima"

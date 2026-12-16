@@ -4,10 +4,9 @@ import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Query
 import com.google.firebase.firestore.Source
-import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.tasks.await
+import pt.cadernetadigital.app.model.MudancasTeorica
 import pt.cadernetadigital.app.model.NomeAluno
 import pt.cadernetadigital.app.model.Teorica
 
@@ -30,43 +29,34 @@ class TeoricasFirestore(private val db: FirebaseFirestore) {
     /** Teóricas a que o aluno foi. */
     fun doAluno(alunoId: String): Flow<List<Teorica>> = ouvir(teoricas.whereArrayContains("presencas", alunoId))
 
-    private fun ouvir(query: Query): Flow<List<Teorica>> = callbackFlow {
-        val registo = query.addSnapshotListener { snap, erro ->
-            if (erro != null) {
-                close(erro)
-                return@addSnapshotListener
-            }
-            trySend(snap?.documents.orEmpty().mapNotNull(::paraTeorica).sortedBy { it.inicio })
-        }
-        awaitClose { registo.remove() }
-    }
+    private fun ouvir(query: Query): Flow<List<Teorica>> =
+        query.ouvir { docs -> docs.mapNotNull(::paraTeorica).sortedBy { it.inicio } }.dados()
 
     /** Nomes de todos os alunos da escola (só o nome e se estão ativos). */
-    fun nomesDosAlunos(): Flow<List<NomeAluno>> = callbackFlow {
-        val registo = db.collection("nomes").addSnapshotListener { snap, erro ->
-            if (erro != null) {
-                close(erro)
-                return@addSnapshotListener
-            }
-            trySend(
-                snap?.documents.orEmpty().mapNotNull { d ->
-                    NomeAluno(d.id, d.getString("nome") ?: return@mapNotNull null, d.getBoolean("ativo") != false)
-                }.sortedBy { it.nome },
-            )
-        }
-        awaitClose { registo.remove() }
-    }
+    fun nomesDosAlunos(): Flow<List<NomeAluno>> = db.collection("nomes").ouvir { docs ->
+        docs.mapNotNull { d ->
+            NomeAluno(d.id, d.getString("nome") ?: return@mapNotNull null, d.getBoolean("ativo") != false)
+        }.sortedBy { it.nome }
+    }.dados()
 
     /**
-     * Junta e tira presenças sobre a lista que está no Firestore (numa transação), para não apagar
-     * o que outra pessoa mudou entretanto. O sumário fica o que se escreveu.
+     * Junta as mudanças ao que está no Firestore (numa transação), para não apagar o que outra
+     * pessoa mudou entretanto. Se a teórica já foi cancelada, não há nada a gravar.
      */
-    suspend fun guardar(id: String, adicionar: List<String>, remover: List<String>, sumario: String) {
+    suspend fun guardar(id: String, mudancas: MudancasTeorica) {
         val ref = teoricas.document(id)
         db.runTransaction { t ->
-            val atual = (t.get(ref).get("presencas") as? List<*>)?.filterIsInstance<String>().orEmpty()
-            val novas = (atual - remover.toSet()) + adicionar.filter { it !in atual }
-            t.update(ref, mapOf("presencas" to novas, "sumario" to sumario))
+            val doc = t.get(ref)
+            if (!doc.exists()) return@runTransaction null
+            val atual = (doc.get("presencas") as? List<*>)?.filterIsInstance<String>().orEmpty()
+            t.update(
+                ref,
+                buildMap<String, Any> {
+                    put("presencas", mudancas.aplicarA(atual))
+                    mudancas.sumario?.let { put("sumario", it) }
+                },
+            )
+            null
         }.await()
     }
 

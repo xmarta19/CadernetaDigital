@@ -8,7 +8,6 @@ import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
-import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -16,8 +15,6 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import pt.cadernetadigital.app.AppContainer
 import pt.cadernetadigital.app.CadernetaApp
-import pt.cadernetadigital.app.data.RedeFracaException
-import pt.cadernetadigital.app.data.SemRedeException
 import pt.cadernetadigital.app.model.Aula
 import pt.cadernetadigital.app.model.validarAula
 import java.util.UUID
@@ -64,7 +61,6 @@ class RegistarAulaViewModel(
     val estado: StateFlow<RegistoEstado> = _estado.asStateFlow()
 
     val inicio: Long get() = inicioAula
-    val modo: String get() = container.lessonRepository.modo
 
     fun escolherAulas(n: Int) = _estado.update { it.copy(numeroAulas = n, erro = null) }
 
@@ -76,7 +72,7 @@ class RegistarAulaViewModel(
 
     fun mudarObservacoes(texto: String) = _estado.update { it.copy(observacoes = texto.take(1000)) }
 
-    fun guardar(aulasDoAluno: List<Aula>) {
+    fun guardar() {
         val atual = _estado.value
         if (atual.aGuardar || atual.guardada) return
         val definicoes = container.definicoes.value
@@ -106,24 +102,15 @@ class RegistarAulaViewModel(
         _estado.update { it.copy(aGuardar = true, erro = null) }
         viewModelScope.launch {
             try {
-                container.lessonRepository.guardar(aula, aulasDoAluno)
+                container.registos.guardarAula(aula)
                 val ms = SystemClock.elapsedRealtime() - abertoEm
-                Log.i(TAG_TEMPO, "modo=$modo tempo=${ms}ms competencias=${aula.avaliacoes.size} aula=$aulaId")
+                Log.i(TAG_TEMPO, "tempo=${ms}ms competencias=${aula.avaliacoes.size} aula=$aulaId")
                 _estado.update { it.copy(aGuardar = false, guardada = true) }
             } catch (e: Exception) {
                 Log.w(TAG, "Não guardou a aula $aulaId", e)
-                _estado.update { it.copy(aGuardar = false, erro = mensagemDeErro(e)) }
+                _estado.update { it.copy(aGuardar = false, erro = "Não foi possível guardar a aula. Tenta outra vez.") }
             }
         }
-    }
-
-    private fun mensagemDeErro(e: Exception): String = when (e) {
-        is SemRedeException -> "Sem internet. A aula não foi guardada."
-        is RedeFracaException -> "A rede está fraca e o servidor não confirmou. Tenta outra vez (não fica duplicada)."
-        is FirebaseFirestoreException ->
-            if (e.code == FirebaseFirestoreException.Code.PERMISSION_DENIED) "Sem permissão para guardar esta aula."
-            else "Não foi possível guardar a aula. Tenta outra vez."
-        else -> "Não foi possível guardar a aula. Tenta outra vez."
     }
 
     companion object {

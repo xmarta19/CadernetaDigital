@@ -7,16 +7,17 @@ import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
-/** Base de dados local (Room). Guarda as aulas pendentes do modo B e uma cópia para abrir sem rede. */
+/** Base de dados local (Room). Guarda os registos por enviar e a cópia do instrutor para abrir sem rede. */
 @Database(
-    entities = [AlunoEntity::class, AulaEntity::class, MarcacaoEntity::class],
-    version = 5,
+    entities = [AlunoEntity::class, AulaEntity::class, MarcacaoEntity::class, PresencasEntity::class],
+    version = 6,
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
     abstract fun alunoDao(): AlunoDao
     abstract fun aulaDao(): AulaDao
     abstract fun marcacaoDao(): MarcacaoDao
+    abstract fun presencasDao(): PresencasDao
 
     companion object {
         /** Versão 2: tabela das marcações. Sem apagar as aulas pendentes que já existam. */
@@ -52,9 +53,19 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /** Versão 6: presenças das teóricas marcadas sem rede. */
+        private val MIGRACAO_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `presencas` (`teoricaId` TEXT NOT NULL, `adicionar` TEXT NOT NULL, " +
+                        "`remover` TEXT NOT NULL, `sumario` TEXT, `guardadoEm` INTEGER NOT NULL, PRIMARY KEY(`teoricaId`))",
+                )
+            }
+        }
+
         fun criar(context: Context): AppDatabase =
             Room.databaseBuilder(context, AppDatabase::class.java, "caderneta.db")
-                .addMigrations(MIGRACAO_1_2, MIGRACAO_2_3, MIGRACAO_3_4, MIGRACAO_4_5)
+                .addMigrations(MIGRACAO_1_2, MIGRACAO_2_3, MIGRACAO_3_4, MIGRACAO_4_5, MIGRACAO_5_6)
                 .build()
     }
 }

@@ -35,3 +35,11 @@ fun horarioTeorica(t: Teorica): String {
     val h = local(t.inicio).hour
     return "${dataCurta(t.inicio)}, %02d:00 - %02d:00".format(h, (h + t.blocos) % 24)
 }
+
+/** "Atualizado às 14:32", ou "Atualizado a 14 dez, 18:05" se não foi hoje. */
+fun textoAtualizado(quando: Long, agora: Long): String {
+    val d = local(quando)
+    val hora = "%02d:%02d".format(d.hour, d.minute)
+    return if (d.toLocalDate() == local(agora).toLocalDate()) "Atualizado às $hora"
+    else "Atualizado a ${d.dayOfMonth} ${MESES[d.monthValue - 1]}, $hora"
+}

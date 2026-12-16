@@ -38,7 +38,10 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.style.TextAlign
 import pt.cadernetadigital.app.R
+import pt.cadernetadigital.app.ui.textoAtualizado
+import pt.cadernetadigital.app.data.CopiaLocal
 import pt.cadernetadigital.app.ui.iniciais
 import pt.cadernetadigital.app.ui.theme.Laranja
 import pt.cadernetadigital.app.ui.theme.LaranjaClaro
@@ -145,6 +148,24 @@ fun BarraTopo(titulo: String, subtitulo: String? = null, aoVoltar: (() -> Unit)?
             }
         }
     }
+}
+
+/** Uma linha no topo quando não há ligação, com a hora dos dados que se estão a ver. */
+@Composable
+fun LinhaSemLigacao(copia: CopiaLocal?) {
+    if (copia == null) return
+    val quando = copia.atualizadaEm?.let { " " + textoAtualizado(it, System.currentTimeMillis()) }.orEmpty()
+    Text(
+        "Sem ligação.$quando",
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurface,
+        textAlign = TextAlign.Center,
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .padding(horizontal = 16.dp, vertical = 6.dp)
+            .semantics { liveRegion = LiveRegionMode.Polite },
+    )
 }
 
 /** Caixa de erro (vermelho claro) que é lida pelos leitores de ecrã quando aparece. */

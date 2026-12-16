@@ -20,6 +20,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import pt.cadernetadigital.app.AppContainer
 import pt.cadernetadigital.app.CadernetaApp
+import pt.cadernetadigital.app.data.CopiaLocal
 import pt.cadernetadigital.app.data.HorarioOcupadoException
 import pt.cadernetadigital.app.model.Aula
 import pt.cadernetadigital.app.model.Aviso
@@ -58,6 +59,8 @@ data class AlunoEstado(
     val minhasTeoricas: List<Teorica> = emptyList(),
     /** Aulas que o instrutor ou a secretaria recusaram ou cancelaram, até o aluno dar Ok. */
     val avisos: List<Aviso> = emptyList(),
+    /** Null com os dados em dia. */
+    val copiaLocal: CopiaLocal? = null,
     val erro: String? = null,
     val mensagem: String? = null,
 ) {
@@ -127,15 +130,18 @@ class AlunoViewModel(private val container: AppContainer) : ViewModel() {
             .onStart { emit(emptyList()) }
         val extras = combine(exames, proximas, minhas, avisos, ::ExtrasAluno)
 
-        val principal = combine(aulas, container.definicoes) { lista, definicoes ->
-            AlunoEstado(aluno, aCarregar = false, aulas = lista, prontidao = avaliarProntidao(lista, definicoes))
+        val principal = combine(aulas, container.definicoes, container.copiaLocal) { lista, definicoes, copia ->
+            AlunoEstado(
+                aluno, aCarregar = false, aulas = lista, prontidao = avaliarProntidao(lista, definicoes), copiaLocal = copia,
+                erro = if (copia != null && copia.atualizadaEm == null) SEM_COPIA else null,
+            )
         }
             .catch { e ->
                 Log.w("Aluno", "Não foi possível ler as aulas", e)
                 val texto = if (e is FirebaseFirestoreException &&
                     e.code == FirebaseFirestoreException.Code.PERMISSION_DENIED
                 ) "Sem permissão para ler as tuas aulas."
-                else "Sem ligação. Liga a internet para veres as tuas aulas."
+                else SEM_COPIA
                 emit(AlunoEstado(aluno, aCarregar = false, erro = texto))
             }
 
@@ -204,7 +210,13 @@ class AlunoViewModel(private val container: AppContainer) : ViewModel() {
         }
         viewModelScope.launch {
             val ok = try {
-                withTimeoutOrNull(10.seconds) { acao() } != null
+                if (withTimeoutOrNull(10.seconds) { acao() } == null) {
+                    // Pode ter chegado ao servidor sem a resposta ter voltado.
+                    mensagem.value = "O servidor não respondeu. Vê na agenda se ficou feito."
+                    depois(false)
+                    return@launch
+                }
+                true
             } catch (e: Exception) {
                 Log.w("Aluno", "Ação falhou", e)
                 if (generateSequence<Throwable>(e) { it.cause }.any { it is HorarioOcupadoException }) {
@@ -220,6 +232,8 @@ class AlunoViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     companion object {
+        private const val SEM_COPIA = "Sem ligação. Liga a internet para veres as tuas aulas."
+
         val Factory = viewModelFactory {
             initializer {
                 val app = this[APPLICATION_KEY] as CadernetaApp

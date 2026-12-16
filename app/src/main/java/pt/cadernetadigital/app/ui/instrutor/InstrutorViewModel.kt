@@ -20,16 +20,19 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import pt.cadernetadigital.app.AppContainer
 import pt.cadernetadigital.app.CadernetaApp
+import pt.cadernetadigital.app.data.CopiaLocal
 import pt.cadernetadigital.app.data.HorarioOcupadoException
 import pt.cadernetadigital.app.data.local.AlunoEntity
 import pt.cadernetadigital.app.data.local.AulaEntity
 import pt.cadernetadigital.app.data.local.MarcacaoEntity
+import pt.cadernetadigital.app.data.soDoServidor
 import pt.cadernetadigital.app.data.sync.SyncWorker
 import pt.cadernetadigital.app.model.Aula
 import pt.cadernetadigital.app.model.Aviso
 import pt.cadernetadigital.app.model.DefinicoesEscola
 import pt.cadernetadigital.app.model.EstadoMarcacao
 import pt.cadernetadigital.app.model.Exame
+import pt.cadernetadigital.app.model.MudancasTeorica
 import pt.cadernetadigital.app.model.NomeAluno
 import pt.cadernetadigital.app.model.Marcacao
 import pt.cadernetadigital.app.model.Prontidao
@@ -57,21 +60,22 @@ data class InstrutorEstado(
     val alunos: List<AlunoComAulas> = emptyList(),
     /** Marcações da agenda do instrutor (inclui pedidos dos alunos). */
     val marcacoes: List<Marcacao> = emptyList(),
-    /** Exames práticos dos alunos acompanhados pelo instrutor. Só com rede. */
+    /** Exames práticos dos alunos acompanhados pelo instrutor. */
     val exames: List<Exame> = emptyList(),
-    /** Aulas teóricas dadas pelo instrutor. Só com rede. */
+    /** Aulas teóricas dadas pelo instrutor. */
     val teoricas: List<Teorica> = emptyList(),
     /** Todos os alunos da escola (só o nome), para as presenças nas teóricas. */
     val nomes: List<NomeAluno> = emptyList(),
-    /** Propostas recusadas ou sem resposta, até alguém dar Ok. Só com rede. */
+    /** Propostas recusadas ou sem resposta, até alguém dar Ok. */
     val respostas: List<RespostaProposta> = emptyList(),
-    /** Aulas gravadas no telemóvel que ainda não chegaram ao Firestore. */
+    /** Aulas práticas e teóricas registadas que ainda não chegaram ao Firestore. */
     val pendentes: Int = 0,
-    /** Aviso quando não foi possível atualizar a partir do Firestore (mostra-se o que está no telemóvel). */
+    /** Aviso quando o Firestore recusa a leitura. */
     val aviso: String? = null,
     /** Mensagem curta depois de uma ação na agenda (marcar, aceitar, cancelar). */
     val mensagem: String? = null,
-    val modo: String = "B",
+    /** Null com os dados em dia. */
+    val copiaLocal: CopiaLocal? = null,
 ) {
     fun aluno(alunoId: String): AlunoComAulas? = alunos.firstOrNull { it.aluno.uid == alunoId }
 
@@ -128,8 +132,8 @@ private data class Extras(
 /**
  * Dados partilhados pelos ecrãs do instrutor.
  *
- * Os ecrãs leem sempre do Room (telemóvel), por isso abrem mesmo sem rede.
- * Enquanto a app está aberta, o Firestore é copiado para o Room em tempo real.
+ * Os alunos, as aulas e as marcações leem-se do Room, que é copiado do Firestore em tempo real.
+ * O resto vem do Firestore, que guarda a sua própria cópia. Por isso tudo abre sem rede.
  */
 class InstrutorViewModel(private val container: AppContainer) : ViewModel() {
 
@@ -140,6 +144,14 @@ class InstrutorViewModel(private val container: AppContainer) : ViewModel() {
     private val teoricas = MutableStateFlow<List<Teorica>>(emptyList())
     private val nomes = MutableStateFlow<List<NomeAluno>>(emptyList())
     private val recusas = MutableStateFlow<List<Aviso>>(emptyList())
+
+    /** As teóricas com as presenças que ainda estão por enviar. */
+    private val teoricasComRegistos = combine(teoricas, container.presencasDao.observar()) { lista, porEnviar ->
+        val mudancas = porEnviar.associate { it.teoricaId to it.paraModelo() }
+        lista.map { t ->
+            mudancas[t.id]?.let { m -> t.copy(presencas = m.aplicarA(t.presencas), sumario = m.sumario ?: t.sumario) } ?: t
+        }
+    }
 
     val estado: StateFlow<InstrutorEstado> = run {
         val uid = instrutor?.uid
@@ -157,11 +169,11 @@ class InstrutorViewModel(private val container: AppContainer) : ViewModel() {
             }
         }
 
-        val dadosEDefinicoes = combine(dados, container.definicoes, exames, teoricas, combine(nomes, recusas, ::Pair)) { d, def, e, t, (n, r) ->
+        val dadosEDefinicoes = combine(dados, container.definicoes, exames, teoricasComRegistos, combine(nomes, recusas, ::Pair)) { d, def, e, t, (n, r) ->
             Extras(d, def, e, t, n, r)
         }
-        combine(dadosEDefinicoes, container.aulaDao.contarPendentes(), aviso, mensagem, container.modoGravacao) {
-                (d, definicoes, listaExames, listaTeoricas, listaNomes, listaRecusas), pendentes, textoAviso, textoMensagem, modo ->
+        combine(dadosEDefinicoes, container.registos.porEnviar, aviso, mensagem, container.copiaLocal) {
+                (d, definicoes, listaExames, listaTeoricas, listaNomes, listaRecusas), pendentes, textoAviso, textoMensagem, copia ->
             val porAluno = d.aulas.map { it.paraModelo() }.groupBy { it.alunoId }
             InstrutorEstado(
                 instrutor = instrutor,
@@ -178,7 +190,7 @@ class InstrutorViewModel(private val container: AppContainer) : ViewModel() {
                 pendentes = pendentes,
                 aviso = textoAviso,
                 mensagem = textoMensagem,
-                modo = modo,
+                copiaLocal = copia,
             )
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), InstrutorEstado(instrutor = instrutor))
     }
@@ -187,7 +199,7 @@ class InstrutorViewModel(private val container: AppContainer) : ViewModel() {
         if (instrutor != null) {
             container.ouvirDefinicoes()
             espelhar(instrutor.uid)
-            // Se ficaram aulas pendentes de uma sessão anterior, tenta enviá-las.
+            // Se ficaram registos por enviar, tenta outra vez.
             SyncWorker.agendar(container.appContext)
         }
     }
@@ -195,7 +207,7 @@ class InstrutorViewModel(private val container: AppContainer) : ViewModel() {
     private fun espelhar(uid: String) {
         viewModelScope.launch {
             try {
-                container.userRepository.alunosDoInstrutor(uid).collect { lista ->
+                container.userRepository.alunosDoInstrutor(uid).soDoServidor().collect { lista ->
                     container.alunoDao.substituirDoInstrutor(
                         uid,
                         lista.map { AlunoEntity(uid = it.uid, nome = it.nome, instrutorId = uid) },
@@ -208,7 +220,7 @@ class InstrutorViewModel(private val container: AppContainer) : ViewModel() {
         }
         viewModelScope.launch {
             try {
-                container.aulasFirestore.aulasDoInstrutor(uid).collect { lista ->
+                container.aulasFirestore.aulasDoInstrutor(uid).soDoServidor().collect { lista ->
                     container.aulaDao.espelhar(uid, lista.map { AulaEntity.deModelo(it, AulaEntity.SINCRONIZADA) })
                 }
             } catch (e: Exception) {
@@ -217,7 +229,7 @@ class InstrutorViewModel(private val container: AppContainer) : ViewModel() {
         }
         viewModelScope.launch {
             try {
-                container.marcacoesFirestore.doInstrutor(uid).collect { lista ->
+                container.marcacoesFirestore.doInstrutor(uid).soDoServidor().collect { lista ->
                     container.marcacaoDao.substituirDoInstrutor(uid, lista.map(MarcacaoEntity::deModelo))
                 }
             } catch (e: Exception) {
@@ -267,10 +279,8 @@ class InstrutorViewModel(private val container: AppContainer) : ViewModel() {
         aviso.value = if (e is FirebaseFirestoreException &&
             e.code == FirebaseFirestoreException.Code.PERMISSION_DENIED
         ) "Sem permissão para ler os dados. Pede à escola para confirmar o teu acesso."
-        else "Sem ligação ao servidor. A mostrar os dados guardados no telemóvel."
+        else "Não foi possível atualizar os dados."
     }
-
-    fun mudarModo(modo: String) = container.mudarModoGravacao(modo)
 
     fun limparMensagem() {
         mensagem.value = null
@@ -328,34 +338,40 @@ class InstrutorViewModel(private val container: AppContainer) : ViewModel() {
         else container.marcacoesFirestore.apagar(r.ids)
     }
 
-    /** Guarda as mudanças nas presenças e o sumário de uma teórica. [total] é só para a mensagem. */
-    fun guardarTeorica(
-        id: String,
-        adicionar: List<String>,
-        remover: List<String>,
-        total: Int,
-        sumario: String,
-        depois: (Boolean) -> Unit,
-    ) = acaoComRede(
-        if (total == 1) "1 presença guardada" else "$total presenças guardadas",
-        depois,
-        semRede = "Sem internet. As presenças precisam de rede.",
-    ) { container.teoricasFirestore.guardar(id, adicionar, remover, sumario) }
+    /** Guarda as presenças e o sumário no telemóvel, para enviar quando houver rede. [total] é só para a mensagem. */
+    fun guardarTeorica(id: String, mudancas: MudancasTeorica, total: Int, depois: () -> Unit) {
+        viewModelScope.launch {
+            if (!mudancas.vazias) {
+                container.registos.guardarPresencas(id, mudancas)
+                mensagem.value = when {
+                    mudancas.adicionar.isEmpty() && mudancas.remover.isEmpty() -> "Sumário guardado"
+                    total == 1 -> "1 presença guardada"
+                    else -> "$total presenças guardadas"
+                }
+            }
+            depois()
+        }
+    }
 
     private fun acaoComRede(
         sucesso: String,
         depois: (Boolean) -> Unit = {},
-        semRede: String = "Sem internet. As marcações precisam de rede.",
         acao: suspend () -> Unit,
     ) {
         if (!container.rede.temInternet()) {
-            mensagem.value = semRede
+            mensagem.value = "Sem internet. As marcações precisam de rede."
             depois(false)
             return
         }
         viewModelScope.launch {
             val ok = try {
-                withTimeoutOrNull(10.seconds) { acao() } != null
+                if (withTimeoutOrNull(10.seconds) { acao() } == null) {
+                    // Pode ter chegado ao servidor sem a resposta ter voltado.
+                    mensagem.value = "O servidor não respondeu. Vê na agenda se ficou feito."
+                    depois(false)
+                    return@launch
+                }
+                true
             } catch (e: Exception) {
                 Log.w("Agenda", "Ação falhou", e)
                 if (generateSequence<Throwable>(e) { it.cause }.any { it is HorarioOcupadoException }) {

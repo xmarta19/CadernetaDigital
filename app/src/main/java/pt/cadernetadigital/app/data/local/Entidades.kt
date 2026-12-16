@@ -7,6 +7,7 @@ import androidx.room.PrimaryKey
 import pt.cadernetadigital.app.model.Aula
 import pt.cadernetadigital.app.model.EstadoMarcacao
 import pt.cadernetadigital.app.model.Marcacao
+import pt.cadernetadigital.app.model.MudancasTeorica
 import pt.cadernetadigital.app.model.Perfil
 import pt.cadernetadigital.app.model.Utilizador
 
@@ -22,7 +23,7 @@ data class AlunoEntity(
 
 /**
  * Aula guardada no telemóvel.
- * - PENDENTE: gravada no modo B e ainda não chegou ao Firestore.
+ * - PENDENTE: ainda não chegou ao Firestore.
  * - SINCRONIZADA: já está no Firestore (veio de lá ou o Worker enviou-a).
  */
 @Entity(tableName = "aulas", indices = [Index("instrutorId"), Index("alunoId"), Index("estado")])
@@ -101,6 +102,26 @@ data class MarcacaoEntity(
 
     companion object {
         fun deModelo(m: Marcacao) = MarcacaoEntity(m.id, m.alunoId, m.instrutorId, m.inicio, m.estado.name, m.lessonId, m.exameId, m.expiraEm)
+    }
+}
+
+/** Presenças e sumário de uma teórica por enviar. A linha sai quando chegam ao Firestore. */
+@Entity(tableName = "presencas")
+data class PresencasEntity(
+    @PrimaryKey val teoricaId: String,
+    /** IDs dos alunos separados por vírgulas. */
+    val adicionar: String,
+    val remover: String,
+    val sumario: String?,
+    val guardadoEm: Long,
+) {
+    fun paraModelo() = MudancasTeorica(ids(adicionar), ids(remover), sumario)
+
+    companion object {
+        private fun ids(texto: String) = texto.split(",").filter { it.isNotEmpty() }.toSet()
+
+        fun deModelo(teoricaId: String, m: MudancasTeorica, guardadoEm: Long) =
+            PresencasEntity(teoricaId, m.adicionar.joinToString(","), m.remover.joinToString(","), m.sumario, guardadoEm)
     }
 }
 

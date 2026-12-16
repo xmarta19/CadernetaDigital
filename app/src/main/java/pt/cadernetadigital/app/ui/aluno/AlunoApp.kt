@@ -42,6 +42,7 @@ import pt.cadernetadigital.app.ui.componentes.BarraTopo
 import pt.cadernetadigital.app.ui.componentes.Cartao
 import pt.cadernetadigital.app.ui.componentes.CartaoNotificacoes
 import pt.cadernetadigital.app.ui.componentes.LigarNotificacoes
+import pt.cadernetadigital.app.ui.componentes.LinhaSemLigacao
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import pt.cadernetadigital.app.ui.componentes.LocalDefinicoes
@@ -93,58 +94,63 @@ fun AlunoApp(aoSair: () -> Unit) {
 
     Scaffold(contentWindowInsets = WindowInsets(0)) { padding ->
         val definicoes = LocalDefinicoes.current
-        NavHost(nav, startDestination = RotasAluno.PRINCIPAL, modifier = Modifier.padding(padding)) {
-            composable(RotasAluno.PRINCIPAL) {
-                EcraComSeparadores(SEPARADORES, paginas) { indice ->
-                    when (indice) {
-                        0 -> AlunoInicioScreen(
-                            estado,
-                            aoAbrirProgresso = { escopo.launch { paginas.animateScrollToPage(2) } },
-                            aoAbrirPerfil = { nav.navigate(RotasAluno.PERFIL) },
-                            aoAbrirAgenda = { escopo.launch { paginas.animateScrollToPage(1) } },
-                            aoAceitarProposta = vm::aceitarProposta,
-                            aoRecusarProposta = vm::recusarProposta,
-                            aoPedir = { nav.navigate(RotasAluno.PEDIR) },
-                            aoFecharAviso = vm::fecharAviso,
-                        )
-                        1 -> AlunoAgendaScreen(
-                            estado,
-                            aoPedir = { nav.navigate(RotasAluno.PEDIR) },
-                            aoCancelarPedido = vm::cancelarPedido,
-                            aoAceitarProposta = vm::aceitarProposta,
-                            aoRecusarProposta = vm::recusarProposta,
-                        )
-                        else -> AlunoProgressoScreen(estado, aoAbrirCompetencia = { nav.navigate(RotasAluno.competencia(it)) })
+        Column(Modifier.padding(padding)) {
+            LinhaSemLigacao(estado.copiaLocal)
+            NavHost(nav, startDestination = RotasAluno.PRINCIPAL, modifier = Modifier.weight(1f)) {
+                composable(RotasAluno.PRINCIPAL) {
+                    EcraComSeparadores(SEPARADORES, paginas) { indice ->
+                        when (indice) {
+                            0 -> AlunoInicioScreen(
+                                estado,
+                                aoAbrirProgresso = { escopo.launch { paginas.animateScrollToPage(2) } },
+                                aoAbrirPerfil = { nav.navigate(RotasAluno.PERFIL) },
+                                aoAbrirAgenda = { escopo.launch { paginas.animateScrollToPage(1) } },
+                                aoAceitarProposta = vm::aceitarProposta,
+                                aoRecusarProposta = vm::recusarProposta,
+                                aoPedir = { nav.navigate(RotasAluno.PEDIR) },
+                                aoFecharAviso = vm::fecharAviso,
+                            )
+                            1 -> AlunoAgendaScreen(
+                                estado,
+                                aoPedir = { nav.navigate(RotasAluno.PEDIR) },
+                                aoCancelarPedido = vm::cancelarPedido,
+                                aoAceitarProposta = vm::aceitarProposta,
+                                aoRecusarProposta = vm::recusarProposta,
+                            )
+                            else -> AlunoProgressoScreen(estado, aoAbrirCompetencia = { nav.navigate(RotasAluno.competencia(it)) })
+                        }
                     }
                 }
-            }
-            composable(RotasAluno.PEDIR) {
-                PedirAulaScreen(estado, aoPedir = vm::pedir, aoVoltar = { nav.popBackStack() })
-            }
-            composable(
-                RotasAluno.COMPETENCIA,
-                arguments = listOf(navArgument("id") { type = NavType.IntType }),
-            ) { entrada ->
-                AlunoCompetenciaScreen(
-                    estado,
-                    competenciaId = entrada.arguments?.getInt("id") ?: 0,
-                    aoVoltar = { nav.popBackStack() },
-                )
-            }
-            composable(RotasAluno.PERFIL) {
-                PerfilScreen(
-                    estado.aluno?.nome.orEmpty(),
-                    aoVoltar = { nav.popBackStack() },
-                    aoSair = aoSair,
-                    gerarFicha = { ctx ->
-                        val aluno = checkNotNull(estado.aluno) { "Sem aluno" }
-                        val blocos = conteudoFichaAluno(
-                            aluno, definicoes.nome, estado.aulas, estado.prontidao, System.currentTimeMillis(), estado.exames,
-                            contarTeoricas(estado.minhasTeoricas, definicoes.teoricasPorHora), definicoes.minTeoricas,
-                        )
-                        FichaPdf.gerar(ctx, blocos, "ficha-aluno.pdf")
-                    },
-                )
+                composable(RotasAluno.PEDIR) {
+                    PedirAulaScreen(estado, aoPedir = vm::pedir, aoVoltar = { nav.popBackStack() })
+                }
+                composable(
+                    RotasAluno.COMPETENCIA,
+                    arguments = listOf(navArgument("id") { type = NavType.IntType }),
+                ) { entrada ->
+                    AlunoCompetenciaScreen(
+                        estado,
+                        competenciaId = entrada.arguments?.getInt("id") ?: 0,
+                        aoVoltar = { nav.popBackStack() },
+                    )
+                }
+                composable(RotasAluno.PERFIL) {
+                    PerfilScreen(
+                        estado.aluno?.nome.orEmpty(),
+                        aoVoltar = { nav.popBackStack() },
+                        aoSair = aoSair,
+                        gerarFicha = { ctx ->
+                            val aluno = checkNotNull(estado.aluno) { "Sem aluno" }
+                            check(estado.erro == null) { "Sem dados" }
+                            val blocos = conteudoFichaAluno(
+                                aluno, definicoes.nome, estado.aulas, estado.prontidao, System.currentTimeMillis(), estado.exames,
+                                contarTeoricas(estado.minhasTeoricas, definicoes.teoricasPorHora), definicoes.minTeoricas,
+                                dadosDe = estado.copiaLocal?.atualizadaEm,
+                            )
+                            FichaPdf.gerar(ctx, blocos, "ficha-aluno.pdf")
+                        },
+                    )
+                }
             }
         }
     }

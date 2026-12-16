@@ -34,3 +34,6 @@ keystore.properties
 scripts/contas-base.json
 .venv/
 __pycache__/
+
+# Copias de seguranca do Firestore (dados pessoais)
+scripts/copias/

@@ -29,13 +29,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -58,13 +54,13 @@ import pt.cadernetadigital.app.ui.componentes.BarraTopo
 import pt.cadernetadigital.app.ui.componentes.Cartao
 import pt.cadernetadigital.app.ui.componentes.CartaoNotificacoes
 import pt.cadernetadigital.app.ui.componentes.LigarNotificacoes
+import pt.cadernetadigital.app.ui.componentes.LinhaSemLigacao
 import pt.cadernetadigital.app.ui.componentes.LocalDefinicoes
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
 import pt.cadernetadigital.app.ui.componentes.EcraComSeparadores
 import pt.cadernetadigital.app.ui.componentes.Separador
 import androidx.compose.foundation.pager.rememberPagerState
-import pt.cadernetadigital.app.ui.theme.Contorno
 
 private object RotasInstrutor {
     /** Os três separadores (Agenda, Alunos, Definições), lado a lado. */
@@ -143,113 +139,118 @@ fun InstrutorApp(aoSair: () -> Unit) {
 
     Scaffold(contentWindowInsets = WindowInsets(0)) { padding ->
         val definicoes = LocalDefinicoes.current
-        NavHost(nav, startDestination = RotasInstrutor.PRINCIPAL, modifier = Modifier.padding(padding)) {
-            composable(RotasInstrutor.PRINCIPAL) {
-                EcraComSeparadores(
-                    separadores = listOf(
-                        Separador("Agenda", R.drawable.ic_agenda, avisos = estado.gruposDePedidos.size),
-                        Separador("Alunos", R.drawable.ic_alunos),
-                        Separador("Definições", R.drawable.ic_definicoes),
-                    ),
-                    estadoPaginas = paginas,
-                ) { indice ->
-                    when (indice) {
-                        0 -> AgendaScreen(
-                            estado,
-                            aoMarcar = { inicio -> nav.navigate(RotasInstrutor.marcar(inicio = inicio)) },
-                            aoAbrirFicha = { nav.navigate(RotasInstrutor.ficha(it)) },
-                            aoRegistar = { m ->
-                                // Aulas seguidas: um só registo, a começar na primeira do grupo.
-                                val grupo = grupoSeguido(m, estado.marcacoes)
-                                nav.navigate(RotasInstrutor.registar(m.alunoId, grupo.first(), grupo.size))
-                            },
-                            aoAceitar = instrutorVm::aceitar,
-                            aoCancelar = { porCancelar = it },
-                            aoAbrirTeorica = { nav.navigate(RotasInstrutor.teorica(it)) },
-                            aoProporOutra = { r -> nav.navigate(RotasInstrutor.marcar(r.alunoId, proposta = true)) },
-                            aoFecharResposta = instrutorVm::fecharResposta,
-                        )
-                        1 -> AlunosScreen(estado, aoAbrirAluno = { nav.navigate(RotasInstrutor.ficha(it)) })
-                        else -> DefinicoesScreen(
-                            estado = estado,
-                            aoMudarModo = instrutorVm::mudarModo,
-                            aoSair = aoSair,
-                            gerarFicha = { ctx ->
-                                val instrutor = checkNotNull(estado.instrutor) { "Sem instrutor" }
-                                val blocos = conteudoFichaInstrutor(
-                                    instrutor,
-                                    estado.alunos.map { AlunoNaFicha(it.aluno.uid, it.aulas) },
-                                    System.currentTimeMillis(),
-                                    estado.exames,
-                                    estado.teoricas,
-                                    definicoes.teoricasPorHora,
-                                )
-                                FichaPdf.gerar(ctx, blocos, "ficha-instrutor.pdf")
-                            },
-                        )
+        Column(Modifier.padding(padding)) {
+            LinhaSemLigacao(estado.copiaLocal)
+            NavHost(nav, startDestination = RotasInstrutor.PRINCIPAL, modifier = Modifier.weight(1f)) {
+                composable(RotasInstrutor.PRINCIPAL) {
+                    EcraComSeparadores(
+                        separadores = listOf(
+                            Separador("Agenda", R.drawable.ic_agenda, avisos = estado.gruposDePedidos.size),
+                            Separador("Alunos", R.drawable.ic_alunos),
+                            Separador("Definições", R.drawable.ic_definicoes),
+                        ),
+                        estadoPaginas = paginas,
+                    ) { indice ->
+                        when (indice) {
+                            0 -> AgendaScreen(
+                                estado,
+                                aoMarcar = { inicio -> nav.navigate(RotasInstrutor.marcar(inicio = inicio)) },
+                                aoAbrirFicha = { nav.navigate(RotasInstrutor.ficha(it)) },
+                                aoRegistar = { m ->
+                                    // Aulas seguidas: um só registo, a começar na primeira do grupo.
+                                    val grupo = grupoSeguido(m, estado.marcacoes)
+                                    nav.navigate(RotasInstrutor.registar(m.alunoId, grupo.first(), grupo.size))
+                                },
+                                aoAceitar = instrutorVm::aceitar,
+                                aoCancelar = { porCancelar = it },
+                                aoAbrirTeorica = { nav.navigate(RotasInstrutor.teorica(it)) },
+                                aoProporOutra = { r -> nav.navigate(RotasInstrutor.marcar(r.alunoId, proposta = true)) },
+                                aoFecharResposta = instrutorVm::fecharResposta,
+                            )
+                            1 -> AlunosScreen(estado, aoAbrirAluno = { nav.navigate(RotasInstrutor.ficha(it)) })
+                            else -> DefinicoesScreen(
+                                estado = estado,
+                                aoSair = aoSair,
+                                gerarFicha = { ctx ->
+                                    val instrutor = checkNotNull(estado.instrutor) { "Sem instrutor" }
+                                    check(estado.copiaLocal == null || estado.copiaLocal?.atualizadaEm != null) { "Sem dados" }
+                                    val blocos = conteudoFichaInstrutor(
+                                        instrutor,
+                                        estado.alunos.map { AlunoNaFicha(it.aluno.uid, it.aulas) },
+                                        System.currentTimeMillis(),
+                                        estado.exames,
+                                        estado.teoricas,
+                                        definicoes.teoricasPorHora,
+                                        dadosDe = estado.copiaLocal?.atualizadaEm,
+                                    )
+                                    FichaPdf.gerar(ctx, blocos, "ficha-instrutor.pdf")
+                                },
+                            )
+                        }
                     }
                 }
-            }
-            composable(
-                RotasInstrutor.MARCAR,
-                arguments = listOf(
-                    navArgument("aluno") { type = NavType.StringType; defaultValue = "" },
-                    navArgument("inicio") { type = NavType.LongType; defaultValue = 0L },
-                    navArgument("proposta") { type = NavType.BoolType; defaultValue = false },
-                ),
-            ) { entrada ->
-                MarcarAulaScreen(
-                    estado,
-                    alunoInicial = entrada.arguments?.getString("aluno")?.takeIf { it.isNotBlank() },
-                    inicioInicial = entrada.arguments?.getLong("inicio")?.takeIf { it > 0 },
-                    propostaInicial = entrada.arguments?.getBoolean("proposta") == true,
-                    aoMarcar = instrutorVm::marcar,
-                    aoVoltar = { nav.popBackStack() },
-                )
-            }
-            composable(
-                RotasInstrutor.TEORICA,
-                arguments = listOf(navArgument("id") { type = NavType.StringType }),
-            ) { entrada ->
-                val id = entrada.arguments?.getString("id").orEmpty()
-                TeoricaScreen(
-                    estado,
-                    teoricaId = id,
-                    aoVoltar = { nav.popBackStack() },
-                    aoGuardar = { adicionar, remover, total, sumario, depois ->
-                        instrutorVm.guardarTeorica(id, adicionar, remover, total, sumario, depois)
-                    },
-                )
-            }
-            composable(
-                RotasInstrutor.FICHA,
-                arguments = listOf(navArgument("alunoId") { type = NavType.StringType }),
-            ) { entrada ->
-                val alunoId = entrada.arguments?.getString("alunoId").orEmpty()
-                FichaAlunoScreen(
-                    item = estado.aluno(alunoId),
-                    aoVoltar = { nav.popBackStack() },
-                    aoRegistar = { nav.navigate(RotasInstrutor.registar(alunoId)) },
-                    aoMarcar = { nav.navigate(RotasInstrutor.marcar(alunoId = alunoId)) },
-                )
-            }
-            composable(
-                RotasInstrutor.REGISTAR,
-                arguments = listOf(
-                    navArgument("alunoId") { type = NavType.StringType },
-                    navArgument("marcacao") { type = NavType.StringType; defaultValue = "" },
-                    navArgument("inicio") { type = NavType.LongType; defaultValue = 0L },
-                    navArgument("aulas") { type = NavType.IntType; defaultValue = 1 },
-                ),
-            ) { entrada ->
-                val alunoId = entrada.arguments?.getString("alunoId").orEmpty()
-                RegistarAulaScreen(
-                    item = estado.aluno(alunoId),
-                    ocupados = estado.ocupados,
-                    aoVoltar = { nav.popBackStack() },
-                    aoGuardar = { nav.popBackStack() },
-                    aoMarcarProxima = { inicio -> instrutorVm.marcar(alunoId, inicio) },
-                )
+                composable(
+                    RotasInstrutor.MARCAR,
+                    arguments = listOf(
+                        navArgument("aluno") { type = NavType.StringType; defaultValue = "" },
+                        navArgument("inicio") { type = NavType.LongType; defaultValue = 0L },
+                        navArgument("proposta") { type = NavType.BoolType; defaultValue = false },
+                    ),
+                ) { entrada ->
+                    MarcarAulaScreen(
+                        estado,
+                        alunoInicial = entrada.arguments?.getString("aluno")?.takeIf { it.isNotBlank() },
+                        inicioInicial = entrada.arguments?.getLong("inicio")?.takeIf { it > 0 },
+                        propostaInicial = entrada.arguments?.getBoolean("proposta") == true,
+                        aoMarcar = instrutorVm::marcar,
+                        aoVoltar = { nav.popBackStack() },
+                    )
+                }
+                composable(
+                    RotasInstrutor.TEORICA,
+                    arguments = listOf(navArgument("id") { type = NavType.StringType }),
+                ) { entrada ->
+                    val id = entrada.arguments?.getString("id").orEmpty()
+                    TeoricaScreen(
+                        estado,
+                        teoricaId = id,
+                        aoVoltar = { nav.popBackStack() },
+                        aoGuardar = { mudancas, total ->
+                            instrutorVm.guardarTeorica(id, mudancas, total) { nav.popBackStack() }
+                        },
+                    )
+                }
+                composable(
+                    RotasInstrutor.FICHA,
+                    arguments = listOf(navArgument("alunoId") { type = NavType.StringType }),
+                ) { entrada ->
+                    val alunoId = entrada.arguments?.getString("alunoId").orEmpty()
+                    FichaAlunoScreen(
+                        item = estado.aluno(alunoId),
+                        aoVoltar = { nav.popBackStack() },
+                        aoRegistar = { nav.navigate(RotasInstrutor.registar(alunoId)) },
+                        aoMarcar = { nav.navigate(RotasInstrutor.marcar(alunoId = alunoId)) },
+                    )
+                }
+                composable(
+                    RotasInstrutor.REGISTAR,
+                    arguments = listOf(
+                        navArgument("alunoId") { type = NavType.StringType },
+                        navArgument("marcacao") { type = NavType.StringType; defaultValue = "" },
+                        navArgument("inicio") { type = NavType.LongType; defaultValue = 0L },
+                        navArgument("aulas") { type = NavType.IntType; defaultValue = 1 },
+                    ),
+                ) { entrada ->
+                    val alunoId = entrada.arguments?.getString("alunoId").orEmpty()
+                    RegistarAulaScreen(
+                        item = estado.aluno(alunoId),
+                        ocupados = estado.ocupados,
+                        aoVoltar = { nav.popBackStack() },
+                        aoGuardar = { nav.popBackStack() },
+                        semLigacao = estado.copiaLocal != null,
+                        aoMarcarProxima = { inicio -> instrutorVm.marcar(alunoId, inicio) },
+                    )
+                }
             }
         }
     }
@@ -258,7 +259,6 @@ fun InstrutorApp(aoSair: () -> Unit) {
 @Composable
 private fun DefinicoesScreen(
     estado: InstrutorEstado,
-    aoMudarModo: (String) -> Unit,
     aoSair: () -> Unit,
     gerarFicha: (Context) -> File,
 ) {
@@ -281,28 +281,6 @@ private fun DefinicoesScreen(
             }
             BotaoFicha(gerarFicha)
             CartaoNotificacoes(instrutor = true)
-
-            Cartao(Modifier.fillMaxWidth()) {
-                Text("Gravação das aulas", style = MaterialTheme.typography.titleMedium)
-                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                    listOf("A" to "A - Só online", "B" to "B - Offline-first").forEachIndexed { i, (modo, texto) ->
-                        SegmentedButton(
-                            selected = estado.modo == modo,
-                            onClick = { aoMudarModo(modo) },
-                            shape = SegmentedButtonDefaults.itemShape(i, 2),
-                        ) { Text(texto) }
-                    }
-                }
-                HorizontalDivider(color = Contorno)
-                Row {
-                    Text("Por sincronizar", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-                    Text(
-                        if (estado.pendentes == 1) "1 aula" else "${estado.pendentes} aulas",
-                        style = MaterialTheme.typography.titleSmall,
-                        color = if (estado.pendentes > 0) LaranjaTexto else MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
 
             // Sair apaga os dados do telemóvel. Com aulas pendentes, perdiam-se: por isso não deixa.
             if (estado.pendentes > 0) {

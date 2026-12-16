@@ -27,3 +27,17 @@ fun contarTeoricas(teoricas: List<Teorica>, porHora: Boolean): Int = if (porHora
 
 /** Um aluno da escola, só com o nome (documento `nomes/{uid}`), para as presenças. */
 data class NomeAluno(val uid: String, val nome: String, val ativo: Boolean = true)
+
+/** Presenças e sumário mudados no telemóvel e ainda por enviar. [sumario] é null se não mudou. */
+data class MudancasTeorica(val adicionar: Set<String>, val remover: Set<String>, val sumario: String?) {
+
+    val vazias: Boolean get() = adicionar.isEmpty() && remover.isEmpty() && sumario == null
+
+    fun aplicarA(presencas: List<String>): List<String> =
+        (presencas - remover) + adicionar.filter { it !in presencas }
+
+    /** Junta estas mudanças às que já estavam por enviar. Vale a última escolha para cada aluno. */
+    fun depoisDe(antes: MudancasTeorica?): MudancasTeorica =
+        if (antes == null) this
+        else MudancasTeorica(antes.adicionar - remover + adicionar, antes.remover - adicionar + remover, sumario ?: antes.sumario)
+}

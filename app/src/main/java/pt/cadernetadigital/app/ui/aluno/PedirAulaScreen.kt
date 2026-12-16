@@ -77,7 +77,8 @@ fun PedirAulaScreen(
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 val escolhido = inicio
                 Text(
-                    if (escolhido != null) "Pedido: ${dataEHora(escolhido)}" + (if (quantas > 1) " ($quantas aulas)" else "")
+                    if (estado.copiaLocal != null) "Precisas de internet para pedir uma aula"
+                    else if (escolhido != null) "Pedido: ${dataEHora(escolhido)}" + (if (quantas > 1) " ($quantas aulas)" else "")
                     else "Escolhe um horário livre",
                     style = MaterialTheme.typography.titleSmall,
                 )
@@ -93,7 +94,7 @@ fun PedirAulaScreen(
                             }
                         }
                     },
-                    enabled = escolhido != null && !aEnviar,
+                    enabled = escolhido != null && !aEnviar && estado.copiaLocal == null,
                     modifier = Modifier.fillMaxWidth().height(54.dp),
                 ) {
                     if (aEnviar) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.5.dp)

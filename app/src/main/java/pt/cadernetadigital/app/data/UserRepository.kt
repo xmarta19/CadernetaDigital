@@ -4,9 +4,8 @@ import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
-import kotlinx.coroutines.channels.awaitClose
+import com.google.firebase.firestore.Source
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.tasks.await
 import pt.cadernetadigital.app.model.Perfil
 import pt.cadernetadigital.app.model.normalizarCodigo
@@ -43,7 +42,7 @@ class UserRepository(
 
     /** Lê o perfil (ou cria-o a partir do convite) e guarda-o no telemóvel. */
     suspend fun obterUtilizador(conta: FirebaseUser): Utilizador {
-        val doc = firestore.collection(USERS).document(conta.uid).get().await()
+        val doc = firestore.collection(USERS).document(conta.uid).get(Source.SERVER).await()
         val utilizador = if (doc.exists()) {
             if (doc.getBoolean("ativo") == false) throw ContaDesativadaException()
             paraUtilizador(conta.uid, doc) ?: throw SemAcessoException()
@@ -88,7 +87,7 @@ class UserRepository(
      * Se a pessoa já tiver perfil, devolve-o.
      */
     suspend fun ativar(conta: FirebaseUser, codigoEscrito: String): Utilizador {
-        val existente = firestore.collection(USERS).document(conta.uid).get().await()
+        val existente = firestore.collection(USERS).document(conta.uid).get(Source.SERVER).await()
         if (existente.exists()) {
             if (existente.getBoolean("ativo") == false) throw ContaDesativadaException()
             return (paraUtilizador(conta.uid, existente) ?: throw SemAcessoException())
@@ -136,25 +135,15 @@ class UserRepository(
     }
 
     /** Alunos de um instrutor, atualizados em tempo real, por ordem alfabética. */
-    fun alunosDoInstrutor(instrutorId: String): Flow<List<Utilizador>> = callbackFlow {
+    fun alunosDoInstrutor(instrutorId: String): Flow<Leitura<List<Utilizador>>> =
         // O filtro por instrutorId é obrigatório: as regras recusam consultas sem ele.
-        val registo = firestore.collection(USERS)
-            .whereEqualTo("instrutorId", instrutorId)
-            .addSnapshotListener { snap, erro ->
-                if (erro != null) {
-                    close(erro)
-                    return@addSnapshotListener
-                }
-                val alunos = snap?.documents.orEmpty()
-                    // Alunos desativados pela escola não aparecem ao instrutor.
-                    .filter { it.getBoolean("ativo") != false }
-                    .mapNotNull { paraUtilizador(it.id, it) }
-                    .filter { it.perfil == Perfil.ALUNO }
-                    .sortedBy { it.nome.lowercase() }
-                trySend(alunos)
-            }
-        awaitClose { registo.remove() }
-    }
+        firestore.collection(USERS).whereEqualTo("instrutorId", instrutorId).ouvir { docs ->
+            // Alunos desativados pela escola não aparecem ao instrutor.
+            docs.filter { it.getBoolean("ativo") != false }
+                .mapNotNull { paraUtilizador(it.id, it) }
+                .filter { it.perfil == Perfil.ALUNO }
+                .sortedBy { it.nome.lowercase() }
+        }
 
     fun utilizadorGuardado(uid: String): Utilizador? = preferencias.utilizadorGuardado(uid)
 

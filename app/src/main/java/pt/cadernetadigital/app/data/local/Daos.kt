@@ -6,6 +6,7 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
 import kotlinx.coroutines.flow.Flow
+import pt.cadernetadigital.app.model.MudancasTeorica
 
 @Dao
 abstract class AlunoDao {
@@ -91,5 +92,36 @@ abstract class AulaDao {
     }
 
     @Query("DELETE FROM aulas")
+    abstract suspend fun apagarTudo()
+}
+
+@Dao
+abstract class PresencasDao {
+
+    @Query("SELECT * FROM presencas")
+    abstract fun observar(): Flow<List<PresencasEntity>>
+
+    @Query("SELECT * FROM presencas")
+    abstract suspend fun porEnviar(): List<PresencasEntity>
+
+    @Query("SELECT COUNT(*) FROM presencas")
+    abstract fun contar(): Flow<Int>
+
+    @Query("SELECT * FROM presencas WHERE teoricaId = :teoricaId")
+    protected abstract suspend fun ler(teoricaId: String): PresencasEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    protected abstract suspend fun guardar(presencas: PresencasEntity)
+
+    @Transaction
+    open suspend fun juntar(teoricaId: String, mudancas: MudancasTeorica, agora: Long) {
+        guardar(PresencasEntity.deModelo(teoricaId, mudancas.depoisDe(ler(teoricaId)?.paraModelo()), agora))
+    }
+
+    /** Só sai se não houver mudanças mais novas, feitas durante o envio. */
+    @Query("DELETE FROM presencas WHERE teoricaId = :teoricaId AND guardadoEm = :guardadoEm")
+    abstract suspend fun apagarEnviada(teoricaId: String, guardadoEm: Long)
+
+    @Query("DELETE FROM presencas")
     abstract suspend fun apagarTudo()
 }

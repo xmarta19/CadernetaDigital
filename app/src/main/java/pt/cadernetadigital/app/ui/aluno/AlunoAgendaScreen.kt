@@ -43,6 +43,7 @@ import pt.cadernetadigital.app.model.Marcacao
 import pt.cadernetadigital.app.model.ResultadoExame
 import pt.cadernetadigital.app.model.grupoSeguido
 import pt.cadernetadigital.app.model.tentativa
+import pt.cadernetadigital.app.ui.componentes.CaixaErro
 import pt.cadernetadigital.app.ui.componentes.Cartao
 import pt.cadernetadigital.app.ui.componentes.Chip
 import pt.cadernetadigital.app.ui.componentes.TipoChip
@@ -98,6 +99,10 @@ fun AlunoAgendaScreen(
         ) {
             Tab(!teoricas, onClick = { teoricas = false }, text = { Text("Práticas") })
             Tab(teoricas, onClick = { teoricas = true }, text = { Text("Teóricas") })
+        }
+        if (estado.erro != null) {
+            CaixaErro(estado.erro, Modifier.padding(16.dp))
+            return@Column
         }
         if (teoricas) {
             TeoricasDoAluno(estado)

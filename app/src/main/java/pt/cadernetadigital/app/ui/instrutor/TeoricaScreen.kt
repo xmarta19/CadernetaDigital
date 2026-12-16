@@ -34,6 +34,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.unit.dp
+import pt.cadernetadigital.app.model.MudancasTeorica
 import pt.cadernetadigital.app.ui.componentes.BarraTopo
 import pt.cadernetadigital.app.ui.componentes.CaixaErro
 import pt.cadernetadigital.app.ui.horarioTeorica
@@ -55,22 +56,23 @@ fun TeoricaScreen(
     estado: InstrutorEstado,
     teoricaId: String,
     aoVoltar: () -> Unit,
-    aoGuardar: (adicionar: List<String>, remover: List<String>, total: Int, sumario: String, depois: (Boolean) -> Unit) -> Unit,
+    aoGuardar: (mudancas: MudancasTeorica, total: Int) -> Unit,
 ) {
     val teorica = estado.teoricas.firstOrNull { it.id == teoricaId }
     if (teorica == null) {
         Column(Modifier.fillMaxSize()) {
             BarraTopo("Aula teórica", aoVoltar = aoVoltar)
-            CaixaErro("Não foi possível abrir esta aula. Confirma a ligação à internet.", Modifier.padding(16.dp))
+            CaixaErro("Não foi possível abrir esta aula.", Modifier.padding(16.dp))
         }
         return
     }
     // O que estava marcado ao abrir: ao guardar só se mandam as mudanças, para não apagar as de outra pessoa.
     val inicial = rememberSaveable(teoricaId) { teorica.presencas }
+    val sumarioInicial = rememberSaveable(teoricaId) { teorica.sumario }
     var presentes by rememberSaveable(teoricaId) { mutableStateOf(teorica.presencas) }
     var sumario by rememberSaveable(teoricaId) { mutableStateOf(teorica.sumario) }
     var procura by rememberSaveable { mutableStateOf("") }
-    var aGuardar by rememberSaveable { mutableStateOf(false) }
+    var aGuardar by remember { mutableStateOf(false) }
     // Ativa as presenças à hora de início, mesmo com o ecrã já aberto.
     var agora by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(teorica.inicio) {
@@ -164,11 +166,13 @@ fun TeoricaScreen(
                     enabled = !aGuardar,
                     onClick = {
                         aGuardar = true
-                        val final = presentes.distinct()
-                        aoGuardar(final - inicial.toSet(), inicial - final.toSet(), final.size, sumario.trim()) { ok ->
-                            aGuardar = false
-                            if (ok) aoVoltar()
-                        }
+                        val final = presentes.toSet()
+                        val mudancas = MudancasTeorica(
+                            adicionar = final - inicial.toSet(),
+                            remover = inicial.toSet() - final,
+                            sumario = sumario.trim().takeIf { it != sumarioInicial },
+                        )
+                        aoGuardar(mudancas, final.size)
                     },
                     modifier = Modifier.fillMaxWidth().height(54.dp),
                 ) {

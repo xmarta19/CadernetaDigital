@@ -118,7 +118,8 @@ fun MarcarAulaScreen(
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 val escolhido = inicio
                 Text(
-                    if (alunoId != null && escolhido != null)
+                    if (estado.copiaLocal != null) "Precisas de internet para marcar uma aula"
+                    else if (alunoId != null && escolhido != null)
                         "${estado.nomeDoAluno(alunoId!!)} - ${dataEHora(escolhido)}" + if (quantas > 1) " ($quantas aulas)" else ""
                     else "Escolhe o aluno e o horário",
                     style = MaterialTheme.typography.titleSmall,
@@ -135,7 +136,7 @@ fun MarcarAulaScreen(
                             }
                         }
                     },
-                    enabled = alunoId != null && escolhido != null && !aMarcar,
+                    enabled = alunoId != null && escolhido != null && !aMarcar && estado.copiaLocal == null,
                     modifier = Modifier.fillMaxWidth().height(54.dp),
                 ) {
                     if (aMarcar) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.5.dp)

@@ -5,9 +5,7 @@ import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Query
 import com.google.firebase.firestore.Source
-import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
 import pt.cadernetadigital.app.model.Aviso
@@ -28,7 +26,7 @@ class HorarioOcupadoException : Exception("Horário ocupado")
  *   É o que o aluno lê para ver os horários livres, sem ficar a saber quem são os outros alunos.
  *
  * Os dois documentos são sempre criados e apagados juntos, numa transação.
- * - `avisos/{id}`: uma aula que saiu da agenda por decisão de outra pessoa, escrito no mesmo lote.
+ * - `avisos/{id}`: uma aula que saiu da agenda por decisão de outra pessoa, escrito na mesma transação.
  */
 class MarcacoesFirestore(private val db: FirebaseFirestore) {
 
@@ -36,20 +34,12 @@ class MarcacoesFirestore(private val db: FirebaseFirestore) {
     private val ocupacao get() = db.collection("ocupacao")
     private val avisos get() = db.collection("avisos")
 
-    fun doInstrutor(instrutorId: String): Flow<List<Marcacao>> = ouvir("instrutorId", instrutorId)
+    fun doInstrutor(instrutorId: String): Flow<Leitura<List<Marcacao>>> = ouvir("instrutorId", instrutorId)
 
-    fun doAluno(alunoId: String): Flow<List<Marcacao>> = ouvir("alunoId", alunoId)
+    fun doAluno(alunoId: String): Flow<List<Marcacao>> = ouvir("alunoId", alunoId).dados()
 
-    private fun ouvir(campo: String, valor: String): Flow<List<Marcacao>> = callbackFlow {
-        val registo = marcacoes.whereEqualTo(campo, valor).addSnapshotListener { snap, erro ->
-            if (erro != null) {
-                close(erro)
-                return@addSnapshotListener
-            }
-            trySend(snap?.documents.orEmpty().mapNotNull(::paraMarcacao).sortedBy { it.inicio })
-        }
-        awaitClose { registo.remove() }
-    }
+    private fun ouvir(campo: String, valor: String): Flow<Leitura<List<Marcacao>>> =
+        marcacoes.whereEqualTo(campo, valor).ouvir { docs -> docs.mapNotNull(::paraMarcacao).sortedBy { it.inicio } }
 
     /**
      * Leituras de uma vez, do servidor, para as notificações em segundo plano.
@@ -69,16 +59,9 @@ class MarcacoesFirestore(private val db: FirebaseFirestore) {
     private suspend fun ler(q: Query): List<DocumentSnapshot> = q.get(Source.SERVER).await().documents
 
     /** Inícios dos blocos ocupados na agenda de um instrutor. Um bloco de uma proposta fica livre quando ela caduca. */
-    fun ocupadosDoInstrutor(instrutorId: String): Flow<Set<Long>> = callbackFlow {
-        val registo = ocupacao.whereEqualTo("instrutorId", instrutorId).addSnapshotListener { snap, erro ->
-            if (erro != null) {
-                close(erro)
-                return@addSnapshotListener
-            }
-            trySend(snap?.documents.orEmpty().mapNotNull { d -> d.getLong("inicio")?.let { it to d.getLong("expiraEm") } })
-        }
-        awaitClose { registo.remove() }
-    }
+    fun ocupadosDoInstrutor(instrutorId: String): Flow<Set<Long>> = ocupacao.whereEqualTo("instrutorId", instrutorId)
+        .ouvir { docs -> docs.mapNotNull { d -> d.getLong("inicio")?.let { it to d.getLong("expiraEm") } } }
+        .dados()
         .semCaducados { (_, expiraEm) -> expiraEm }
         .map { blocos -> blocos.map { (inicio, _) -> inicio }.toSet() }
 
@@ -112,18 +95,25 @@ class MarcacoesFirestore(private val db: FirebaseFirestore) {
         }.await()
     }
 
+    // Aceitar e cancelar são transações, e não lotes: sem rede falham logo. Um lote ficava na fila do
+    // telemóvel e era enviado mais tarde, quando a agenda já podia ser outra.
+
     /** Aceita pedidos do aluno (PEDIDA passa a MARCADA). Aulas seguidas são aceites juntas. */
     suspend fun aceitar(ids: List<String>) {
-        db.runBatch { b -> ids.forEach { b.update(marcacoes.document(it), "estado", EstadoMarcacao.MARCADA.name) } }.await()
+        db.runTransaction { t ->
+            ids.forEach { t.update(marcacoes.document(it), "estado", EstadoMarcacao.MARCADA.name) }
+            null
+        }.await()
     }
 
     /** O aluno aceita uma proposta (PROPOSTA passa a MARCADA) e o bloco deixa de caducar. */
     suspend fun aceitarProposta(ids: List<String>) {
-        db.runBatch { b ->
+        db.runTransaction { t ->
             ids.forEach {
-                b.update(marcacoes.document(it), mapOf("estado" to EstadoMarcacao.MARCADA.name, "expiraEm" to FieldValue.delete()))
-                b.update(ocupacao.document(it), "expiraEm", FieldValue.delete())
+                t.update(marcacoes.document(it), mapOf("estado" to EstadoMarcacao.MARCADA.name, "expiraEm" to FieldValue.delete()))
+                t.update(ocupacao.document(it), "expiraEm", FieldValue.delete())
             }
+            null
         }.await()
     }
 
@@ -136,9 +126,9 @@ class MarcacoesFirestore(private val db: FirebaseFirestore) {
      * Com [aviso], a outra pessoa fica a saber.
      */
     suspend fun apagar(ids: List<String>, aviso: Aviso? = null) {
-        db.runBatch { b ->
+        db.runTransaction { t ->
             if (aviso != null) {
-                b.set(
+                t.set(
                     avisos.document(),
                     mapOf(
                         "tipo" to aviso.tipo.name,
@@ -152,9 +142,10 @@ class MarcacoesFirestore(private val db: FirebaseFirestore) {
                 )
             }
             ids.forEach {
-                b.delete(marcacoes.document(it))
-                b.delete(ocupacao.document(it))
+                t.delete(marcacoes.document(it))
+                t.delete(ocupacao.document(it))
             }
+            null
         }.await()
     }
 
@@ -162,16 +153,8 @@ class MarcacoesFirestore(private val db: FirebaseFirestore) {
 
     fun avisosDoAluno(alunoId: String): Flow<List<Aviso>> = ouvirAvisos("alunoId", alunoId)
 
-    private fun ouvirAvisos(campo: String, valor: String): Flow<List<Aviso>> = callbackFlow {
-        val registo = avisos.whereEqualTo(campo, valor).addSnapshotListener { snap, erro ->
-            if (erro != null) {
-                close(erro)
-                return@addSnapshotListener
-            }
-            trySend(snap?.documents.orEmpty().mapNotNull(::paraAviso).sortedBy { it.inicio })
-        }
-        awaitClose { registo.remove() }
-    }
+    private fun ouvirAvisos(campo: String, valor: String): Flow<List<Aviso>> =
+        avisos.whereEqualTo(campo, valor).ouvir { docs -> docs.mapNotNull(::paraAviso).sortedBy { it.inicio } }.dados()
 
     /** Fecha um aviso (Ok). */
     suspend fun apagarAviso(id: String) {

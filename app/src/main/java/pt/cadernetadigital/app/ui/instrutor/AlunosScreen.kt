@@ -58,7 +58,7 @@ fun AlunosScreen(estado: InstrutorEstado, aoAbrirAluno: (String) -> Unit) {
     }
 }
 
-/** Aulas por sincronizar (âmbar) e aviso de que se está a ver o que está guardado no telemóvel. */
+/** Aulas por sincronizar (âmbar) e aviso se o Firestore recusar a leitura. */
 @Composable
 fun AvisosSincronizacao(estado: InstrutorEstado) {
     Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -3,9 +3,7 @@ package pt.cadernetadigital.app.data
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Source
-import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.tasks.await
 import pt.cadernetadigital.app.model.Exame
 import pt.cadernetadigital.app.model.ResultadoExame
@@ -25,16 +23,9 @@ class ExamesFirestore(private val db: FirebaseFirestore) {
     suspend fun lerDoAluno(alunoId: String): List<Exame> =
         db.collection("exames").whereEqualTo("alunoId", alunoId).get(Source.SERVER).await().documents.mapNotNull(::paraExame)
 
-    private fun ouvir(campo: String, valor: String): Flow<List<Exame>> = callbackFlow {
-        val registo = db.collection("exames").whereEqualTo(campo, valor).addSnapshotListener { snap, erro ->
-            if (erro != null) {
-                close(erro)
-                return@addSnapshotListener
-            }
-            trySend(snap?.documents.orEmpty().mapNotNull(::paraExame).sortedBy { it.inicio })
-        }
-        awaitClose { registo.remove() }
-    }
+    private fun ouvir(campo: String, valor: String): Flow<List<Exame>> =
+        db.collection("exames").whereEqualTo(campo, valor)
+            .ouvir { docs -> docs.mapNotNull(::paraExame).sortedBy { it.inicio } }.dados()
 
     private fun paraExame(doc: DocumentSnapshot): Exame? {
         val tipo = if (doc.getString("tipo") == "codigo") TipoExame.CODIGO else TipoExame.PRATICO

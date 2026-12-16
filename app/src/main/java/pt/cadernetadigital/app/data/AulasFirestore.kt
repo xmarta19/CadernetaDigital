@@ -2,9 +2,7 @@ package pt.cadernetadigital.app.data
 
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FirebaseFirestore
-import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.tasks.await
 import pt.cadernetadigital.app.model.Aula
 import pt.cadernetadigital.app.model.DefinicoesEscola
@@ -15,13 +13,10 @@ import pt.cadernetadigital.app.model.ResumoAluno
 import pt.cadernetadigital.app.model.novoResumo
 import pt.cadernetadigital.app.model.somarEstatisticas
 
-/**
- * Acesso às aulas no Firestore (`lessons`), aos resumos (`resumos`) e às estatísticas (`estatisticas`).
- * Usado pelas duas abordagens: a A chama-o logo, a B chama-o a partir do Worker.
- */
 /** Um bloco da agenda (1 hora), em milissegundos. */
 private const val BLOCO_MS = HorarioEscola.DURACAO_BLOCO_MIN * 60_000L
 
+/** Aulas no Firestore (`lessons`), com os resumos (`resumos`) e as estatísticas (`estatisticas`). */
 class AulasFirestore(
     private val db: FirebaseFirestore,
     /** Regras da escola atuais, para calcular "pronto para exame" no resumo. */
@@ -33,22 +28,14 @@ class AulasFirestore(
     private val estatisticas get() = db.collection("estatisticas")
 
     /** Aulas de um instrutor, atualizadas em tempo real. */
-    fun aulasDoInstrutor(instrutorId: String): Flow<List<Aula>> = ouvirAulas("instrutorId", instrutorId)
+    fun aulasDoInstrutor(instrutorId: String): Flow<Leitura<List<Aula>>> = ouvirAulas("instrutorId", instrutorId)
 
     /** Aulas de um aluno, atualizadas em tempo real. */
-    fun aulasDoAluno(alunoId: String): Flow<List<Aula>> = ouvirAulas("alunoId", alunoId)
+    fun aulasDoAluno(alunoId: String): Flow<List<Aula>> = ouvirAulas("alunoId", alunoId).dados()
 
-    private fun ouvirAulas(campo: String, valor: String): Flow<List<Aula>> = callbackFlow {
-        // O filtro é obrigatório: as regras do Firestore recusam consultas sem ele.
-        val registo = lessons.whereEqualTo(campo, valor).addSnapshotListener { snap, erro ->
-            if (erro != null) {
-                close(erro)
-                return@addSnapshotListener
-            }
-            trySend(snap?.documents.orEmpty().mapNotNull(::paraAula).sortedBy { it.data })
-        }
-        awaitClose { registo.remove() }
-    }
+    // O filtro é obrigatório: as regras do Firestore recusam consultas sem ele.
+    private fun ouvirAulas(campo: String, valor: String): Flow<Leitura<List<Aula>>> =
+        lessons.whereEqualTo(campo, valor).ouvir { docs -> docs.mapNotNull(::paraAula).sortedBy { it.data } }
 
     /**
      * Grava a aula, o resumo do aluno e as estatísticas do instrutor numa só transação:

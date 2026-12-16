@@ -49,6 +49,10 @@ private fun dataLonga(epochMillis: Long) = data(epochMillis).let { "${it.dayOfMo
 /** "4 dez" */
 private fun diaMes(epochMillis: Long) = data(epochMillis).let { "${it.dayOfMonth} ${MESES[it.monthValue - 1]}" }
 
+/** A data da ficha. Sem rede é a dos dados, se não forem de hoje: "Dados de 14 dez 2026". */
+private fun dataDaFicha(agora: Long, dadosDe: Long?): String =
+    if (dadosDe == null || data(dadosDe).toLocalDate() == data(agora).toLocalDate()) dataLonga(agora) else "Dados de ${dataLonga(dadosDe)}"
+
 private fun plural(n: Int, um: String, varios: String) = if (n == 1) "1 $um" else "$n $varios"
 
 /** Frase principal da ficha do aluno: o que falta para o exame. */
@@ -76,8 +80,9 @@ fun conteudoFichaAluno(
     exames: List<Exame> = emptyList(),
     teoricas: Int = 0,
     minTeoricas: Int = MIN_TEORICAS,
+    dadosDe: Long? = null,
 ): List<Bloco> = buildList {
-    add(Bloco.Cabecalho("Ficha do aluno", dataLonga(agora), aluno.nome, escola))
+    add(Bloco.Cabecalho("Ficha do aluno", dataDaFicha(agora, dadosDe), aluno.nome, escola))
 
     val aprovado = exames.firstOrNull { it.tipo == TipoExame.PRATICO && it.resultado == ResultadoExame.APROVADO }
     if (aprovado != null) {
@@ -179,12 +184,13 @@ fun conteudoFichaInstrutor(
     exames: List<Exame> = emptyList(),
     teoricas: List<Teorica> = emptyList(),
     teoricasPorHora: Boolean = false,
+    dadosDe: Long? = null,
 ): List<Bloco> = buildList {
     val minhas = alunos.flatMap { it.aulas }.filter { it.instrutorId == instrutor.uid }
     val dadas = teoricas.filter { it.instrutorId == instrutor.uid && it.fim <= agora && it.presencas.isNotEmpty() }
     val desde = (minhas.map { it.data } + dadas.map { it.inicio }).minOrNull()
         ?.let { data(it) }?.let { "desde ${MESES[it.monthValue - 1]} ${it.year}" }.orEmpty()
-    add(Bloco.Cabecalho("Ficha do instrutor", dataLonga(agora), instrutor.nome, desde))
+    add(Bloco.Cabecalho("Ficha do instrutor", dataDaFicha(agora, dadosDe), instrutor.nome, desde))
 
     add(
         Bloco.Numeros(
