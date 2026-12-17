@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
@@ -199,8 +200,10 @@ class InstrutorViewModel(private val container: AppContainer) : ViewModel() {
         if (instrutor != null) {
             container.ouvirDefinicoes()
             espelhar(instrutor.uid)
-            // Se ficaram registos por enviar, tenta outra vez.
-            SyncWorker.agendar(container.appContext)
+            // Se ficaram registos por enviar, tenta outra vez ao abrir e sempre que a ligação volta.
+            viewModelScope.launch {
+                container.copiaLocal.filter { it == null }.collect { SyncWorker.agendar(container.appContext) }
+            }
         }
     }
 

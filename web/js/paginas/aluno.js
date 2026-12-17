@@ -21,8 +21,9 @@ export function paginaAluno(raiz, alunoId, estado) {
     estado.aulas = null;
     estado.erro = null;
     getDocs(query(collection(db, "lessons"), where("alunoId", "==", alunoId)))
-      .then((snap) => { estado.aulas = snap.docs.map((d) => d.data()); })
-      .catch((e) => { console.warn(e); estado.erro = mensagemDeErro(e); })
+      // Se entretanto se abriu outro aluno, estas aulas já não são para mostrar.
+      .then((snap) => { if (estado.alunoId === alunoId) estado.aulas = snap.docs.map((d) => d.data()); })
+      .catch((e) => { console.warn(e); if (estado.alunoId === alunoId) estado.erro = mensagemDeErro(e); })
       .finally(desenhar);
   }
 

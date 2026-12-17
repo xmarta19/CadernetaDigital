@@ -29,9 +29,9 @@ Casos difíceis, para testar o layout e as regras:
 
 Uso:
     pip install firebase-admin
-    python scripts/dados_ficticios.py --chave caminho/firebase-adminsdk.json               (cria)
-    python scripts/dados_ficticios.py --chave caminho/firebase-adminsdk.json --apagar      (deixa só o admin)
-    python scripts/dados_ficticios.py --chave caminho/firebase-adminsdk.json --limpar-tudo (esvazia o Firestore)
+    python scripts/dados_ficticios.py --password --chave NOME-DO-FICHEIRO.json          (cria)
+    python scripts/dados_ficticios.py --apagar --chave NOME-DO-FICHEIRO.json            (deixa só o admin)
+    python scripts/dados_ficticios.py --limpar-tudo --chave NOME-DO-FICHEIRO.json       (esvazia o Firestore)
 
 As contas fictícias são criadas sem password (servem só para encher a app e o painel).
 Para entrar com uma delas, passa --password e escreve-a no terminal (não fica guardada em ficheiros).
@@ -548,11 +548,11 @@ def resolver_base(db, base, password):
             uid = auth.get_user_by_email(email).uid
         except auth.UserNotFoundError:
             if c.get("google"):
-                print(f"  {email}: ainda não entrou com Google. Entra uma vez na app e volta a correr o script.")
+                print(f"{email}: ainda não entrou com Google. Entra uma vez na app e volta a correr o script.")
                 continue
             extra = {"password": password} if password else {}
             uid = auth.create_user(email=email, display_name=c["nome"], email_verified=True, **extra).uid
-            print(f"  {email}: conta criada" + ("" if password else " (sem password)"))
+            print(f"{email}: conta criada" + ("" if password else " (sem password)"))
         uids[email] = uid
     for c in base:
         email = c["email"].strip().lower()
@@ -565,11 +565,11 @@ def resolver_base(db, base, password):
         if c["role"] == "aluno":
             instrutor = uids.get(c.get("instrutor", "").strip().lower())
             if not instrutor:
-                print(f"  {email}: o instrutor {c.get('instrutor')} não foi encontrado, perfil não criado.")
+                print(f"{email}: o instrutor {c.get('instrutor')} não foi encontrado, perfil não criado.")
                 continue
             perfil["instrutorId"] = instrutor
         ref.set(perfil)
-        print(f"  {email}: perfil criado ({c['role']})")
+        print(f"{email}: perfil criado ({c['role']})")
     return uids
 
 
@@ -624,9 +624,7 @@ def criar(db, base, password, ate=None):
         dados = d.to_dict()
         g.ocupados.setdefault(dados.get("instrutorId"), set()).add(dados.get("inicio"))
 
-    print("Admin:")
     garantir_admin(db, base)
-    print("Contas base:")
     uids = resolver_base(db, [c for c in base if c.get("role") != "admin"], password)
     ops = []
 
@@ -711,7 +709,8 @@ def criar(db, base, password, ate=None):
     recalcular_tudo(db, definicoes)
     sincronizar_nomes(db)
     print(f"Criados {len(INSTRUTORES)} instrutores, 1 secretaria e {len(ALUNOS) + 1} alunos fictícios (1 desativado), "
-          f"com {total_aulas} aulas no total (incluindo as das contas base), {len(teoricas)} teóricas e {len(exames)} exames.")
+          f"com {total_aulas} aulas no total{' (incluindo as das contas base)' if uids else ''}, "
+          f"{len(teoricas)} teóricas e {len(exames)} exames.")
     print("Para deixar a base de dados limpa outra vez: --apagar")
 
 
@@ -742,7 +741,7 @@ def garantir_admin(db, base, pedir_password=getpass.getpass):
             if d.id != fica.id:
                 nome = d.to_dict().get("nome")
                 d.reference.delete()
-                print(f"  Admin a mais removido: {nome}")
+                print(f"Admin a mais removido: {nome}")
         return fica.id
 
     try:
@@ -753,7 +752,7 @@ def garantir_admin(db, base, pedir_password=getpass.getpass):
             sys.exit("A password tem de ter pelo menos 8 caracteres. Nada foi apagado nem criado.")
         uid = auth.create_user(email=email, display_name=escolhido["nome"], email_verified=True, password=password).uid
     db.collection("users").document(uid).set({"nome": escolhido["nome"], "role": "admin", "email": email})
-    print(f"  Admin criado: {email}")
+    print(f"Admin criado: {email}")
     return uid
 
 

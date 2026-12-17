@@ -16,6 +16,14 @@ class AulasSeguidasTest {
         assertEquals(listOf(14 * hora), grupoSeguido(todas[4], todas).map { it.inicio })
     }
 
+    /** As regras do Firestore só aceitam registos e avisos de até 3 aulas. */
+    @Test
+    fun maisDeTresSeguidasDividemSe() {
+        val todas = (9..13).map { m(it * hora) }
+        assertEquals(listOf(9L, 10L, 11L).map { it * hora }, grupoSeguido(todas[2], todas).map { it.inicio })
+        assertEquals(listOf(12L, 13L).map { it * hora }, grupoSeguido(todas[3], todas).map { it.inicio })
+    }
+
     @Test
     fun pedidoEMarcacaoNaoSeJuntam() {
         val todas = listOf(m(9 * hora), m(10 * hora, estado = EstadoMarcacao.PEDIDA))

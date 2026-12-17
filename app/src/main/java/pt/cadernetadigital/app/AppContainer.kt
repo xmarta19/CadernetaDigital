@@ -132,6 +132,8 @@ class AppContainer(context: Context) {
                 throw e
             } catch (e: Exception) {
                 Log.w("Escola", "Não foi possível ler as definições da escola", e)
+                emDia = false
+                _copiaLocal.value = CopiaLocal(preferencias.atualizadoEm)
             }
         }
     }
@@ -186,12 +188,23 @@ class AppContainer(context: Context) {
      */
     suspend fun terminarSessaoEApagarDados() {
         terminarSessao()
+        apagarDadosLocais()
+        apagarCopiaDoFirestore()
+    }
+
+    /** Liga o Firestore de novo, sem esperar pela próxima tentativa dele (pode demorar 1 minuto). */
+    suspend fun religarFirestore() {
+        servidor.firestore.disableNetwork().await()
+        servidor.firestore.enableNetwork().await()
+    }
+
+    /** Aulas, alunos, marcações, presenças e fichas em PDF guardados no telemóvel. */
+    suspend fun apagarDadosLocais() {
         pt.cadernetadigital.app.ui.ficha.FichaPdf.apagarTodas(appContext)
         alunoDao.apagarTudo()
         aulaDao.apagarTudo()
         marcacaoDao.apagarTudo()
         presencasDao.apagarTudo()
-        apagarCopiaDoFirestore()
     }
 
     private suspend fun apagarCopiaDoFirestore() {

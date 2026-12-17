@@ -68,7 +68,11 @@ fun FichaAlunoScreen(item: AlunoComAulas?, aoVoltar: () -> Unit, aoRegistar: () 
                 Column {
                     Text(item.aluno.nome, style = MaterialTheme.typography.headlineMedium)
                     Text(
-                        if (p.pronto) "Pronto para exame" else "${p.faltas.size} pontos em falta para o exame",
+                        when {
+                            p.pronto -> "Pronto para exame"
+                            p.faltas.size == 1 -> "1 ponto em falta para o exame"
+                            else -> "${p.faltas.size} pontos em falta para o exame"
+                        },
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

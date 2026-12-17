@@ -172,7 +172,8 @@ export const MAX_ERRADAS = 3;
 
 /**
  * Aulas seguidas: as marcações do mesmo aluno, instrutor e estado em blocos encostados a [m],
- * por ordem (a própria [m] incluída). Propostas só com o mesmo prazo. Igual ao grupoSeguido da app.
+ * por ordem (a própria [m] incluída). Propostas só com o mesmo prazo. Mais de 3 seguidas dividem-se em
+ * grupos de 3, o limite das regras. Igual ao grupoSeguido da app.
  */
 export function grupoSeguido(m, todas) {
   const porInicio = new Map(todas
@@ -183,5 +184,6 @@ export function grupoSeguido(m, todas) {
   while (porInicio.has(primeiro - 3_600_000)) primeiro -= 3_600_000;
   const grupo = [];
   for (let i = primeiro; porInicio.has(i); i += 3_600_000) grupo.push(porInicio.get(i));
-  return grupo;
+  const k = Math.floor(grupo.findIndex((x) => x.inicio === m.inicio) / 3) * 3;
+  return grupo.slice(k, k + 3);
 }

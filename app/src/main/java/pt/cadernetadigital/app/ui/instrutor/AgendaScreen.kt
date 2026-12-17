@@ -80,7 +80,8 @@ fun AgendaScreen(
     val dias = HorarioEscola.proximosDiasAbertos(hoje, 6, horario)
     var diaEscolhido by rememberSaveable { mutableLongStateOf(dias.first().toEpochDay()) }
     // Se o dia guardado já passou (app aberta de um dia para o outro), volta a hoje.
-    val dia = LocalDate.ofEpochDay(diaEscolhido).takeIf { it in dias } ?: dias.first()
+    // Um pedido pode abrir um dia mais à frente do que a faixa.
+    val dia = LocalDate.ofEpochDay(diaEscolhido).takeIf { it >= hoje } ?: dias.first()
     // Atualiza a hora a cada 30 segundos, para o botão "Registar aula" aparecer quando a aula começa.
     val agora by produceState(System.currentTimeMillis()) {
         while (true) {
@@ -361,7 +362,7 @@ private fun CartaoExame(estado: InstrutorEstado, m: Marcacao, aoAbrirFicha: (Str
                 Text("Exame prático", style = MaterialTheme.typography.labelLarge, color = LaranjaTexto)
                 Text(estado.nomeDoAluno(m.alunoId), style = MaterialTheme.typography.titleMedium)
                 Text(
-                    "%02d:00 - %02d:00".format(hora, hora + grupo.size) + if (n > 1) ", $n.ª tentativa" else "",
+                    "%02d:00 - %02d:00".format(hora, (hora + grupo.size) % 24) + if (n > 1) ", $n.ª tentativa" else "",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

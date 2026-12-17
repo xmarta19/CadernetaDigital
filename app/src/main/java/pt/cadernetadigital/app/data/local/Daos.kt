@@ -78,8 +78,8 @@ abstract class AulaDao {
     @Query("UPDATE aulas SET estado = 'SINCRONIZADA' WHERE id = :id")
     abstract suspend fun marcarSincronizada(id: String)
 
-    @Query("DELETE FROM aulas WHERE instrutorId = :instrutorId AND estado = 'SINCRONIZADA' AND id NOT IN (:manter)")
-    protected abstract suspend fun apagarSincronizadasExceto(instrutorId: String, manter: List<String>)
+    @Query("DELETE FROM aulas WHERE instrutorId = :instrutorId AND estado = 'SINCRONIZADA'")
+    protected abstract suspend fun apagarSincronizadas(instrutorId: String)
 
     /**
      * Põe no telemóvel as aulas que estão no Firestore. As pendentes que ainda não chegaram
@@ -87,7 +87,7 @@ abstract class AulaDao {
      */
     @Transaction
     open suspend fun espelhar(instrutorId: String, doServidor: List<AulaEntity>) {
-        apagarSincronizadasExceto(instrutorId, doServidor.map { it.id })
+        apagarSincronizadas(instrutorId)
         guardarVarias(doServidor)
     }
 

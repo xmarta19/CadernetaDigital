@@ -47,6 +47,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import pt.cadernetadigital.app.ui.componentes.LocalDefinicoes
 import pt.cadernetadigital.app.ui.componentes.EcraComSeparadores
+import pt.cadernetadigital.app.ui.navigation.abrir
+import pt.cadernetadigital.app.ui.navigation.voltarDe
 import pt.cadernetadigital.app.ui.componentes.Separador
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.rememberCoroutineScope
@@ -103,26 +105,26 @@ fun AlunoApp(aoSair: () -> Unit) {
                             0 -> AlunoInicioScreen(
                                 estado,
                                 aoAbrirProgresso = { escopo.launch { paginas.animateScrollToPage(2) } },
-                                aoAbrirPerfil = { nav.navigate(RotasAluno.PERFIL) },
+                                aoAbrirPerfil = { nav.abrir(RotasAluno.PERFIL) },
                                 aoAbrirAgenda = { escopo.launch { paginas.animateScrollToPage(1) } },
                                 aoAceitarProposta = vm::aceitarProposta,
                                 aoRecusarProposta = vm::recusarProposta,
-                                aoPedir = { nav.navigate(RotasAluno.PEDIR) },
+                                aoPedir = { nav.abrir(RotasAluno.PEDIR) },
                                 aoFecharAviso = vm::fecharAviso,
                             )
                             1 -> AlunoAgendaScreen(
                                 estado,
-                                aoPedir = { nav.navigate(RotasAluno.PEDIR) },
+                                aoPedir = { nav.abrir(RotasAluno.PEDIR) },
                                 aoCancelarPedido = vm::cancelarPedido,
                                 aoAceitarProposta = vm::aceitarProposta,
                                 aoRecusarProposta = vm::recusarProposta,
                             )
-                            else -> AlunoProgressoScreen(estado, aoAbrirCompetencia = { nav.navigate(RotasAluno.competencia(it)) })
+                            else -> AlunoProgressoScreen(estado, aoAbrirCompetencia = { nav.abrir(RotasAluno.competencia(it)) })
                         }
                     }
                 }
-                composable(RotasAluno.PEDIR) {
-                    PedirAulaScreen(estado, aoPedir = vm::pedir, aoVoltar = { nav.popBackStack() })
+                composable(RotasAluno.PEDIR) { entrada ->
+                    PedirAulaScreen(estado, aoPedir = vm::pedir, aoVoltar = { nav.voltarDe(entrada) })
                 }
                 composable(
                     RotasAluno.COMPETENCIA,
@@ -131,13 +133,13 @@ fun AlunoApp(aoSair: () -> Unit) {
                     AlunoCompetenciaScreen(
                         estado,
                         competenciaId = entrada.arguments?.getInt("id") ?: 0,
-                        aoVoltar = { nav.popBackStack() },
+                        aoVoltar = { nav.voltarDe(entrada) },
                     )
                 }
-                composable(RotasAluno.PERFIL) {
+                composable(RotasAluno.PERFIL) { entrada ->
                     PerfilScreen(
                         estado.aluno?.nome.orEmpty(),
-                        aoVoltar = { nav.popBackStack() },
+                        aoVoltar = { nav.voltarDe(entrada) },
                         aoSair = aoSair,
                         gerarFicha = { ctx ->
                             val aluno = checkNotNull(estado.aluno) { "Sem aluno" }

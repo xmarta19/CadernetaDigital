@@ -53,10 +53,14 @@ data class Marcacao(
 /** Um bloco da agenda, em milissegundos. */
 private const val BLOCO_MS = HorarioEscola.DURACAO_BLOCO_MIN * 60_000L
 
+/** Um registo ou um aviso conta até 3 aulas (o limite das regras do Firestore). */
+private const val MAX_GRUPO = 3
+
 /**
  * Aulas seguidas: as marcações do mesmo aluno, instrutor, estado e exame em blocos encostados a [m],
  * por ordem (a própria [m] incluída). Uma marcação sozinha devolve só ela (função pura, com testes).
  * Duas propostas só ficam juntas se tiverem o mesmo prazo, ou seja, se foram feitas de uma vez.
+ * Mais de 3 seguidas dividem-se em grupos de 3.
  */
 fun grupoSeguido(m: Marcacao, todas: List<Marcacao>): List<Marcacao> {
     val porInicio = todas
@@ -67,7 +71,8 @@ fun grupoSeguido(m: Marcacao, todas: List<Marcacao>): List<Marcacao> {
     return generateSequence(primeiro) { it + BLOCO_MS }
         .takeWhile { porInicio.containsKey(it) }
         .map { porInicio.getValue(it) }
-        .toList()
+        .chunked(MAX_GRUPO)
+        .first { g -> g.any { it.inicio == m.inicio } }
 }
 
 /** Inícios dos [quantas] blocos seguidos a partir de [inicio]. */

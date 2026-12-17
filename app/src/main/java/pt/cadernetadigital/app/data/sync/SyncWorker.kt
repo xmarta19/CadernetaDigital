@@ -12,6 +12,11 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import pt.cadernetadigital.app.AppContainer
 import pt.cadernetadigital.app.CadernetaApp
 import java.util.concurrent.TimeUnit
 
@@ -31,6 +36,10 @@ class SyncWorker(contexto: Context, parametros: WorkerParameters) : CoroutineWor
             // Sem sessão não há como enviar. Fica tudo pendente até alguém entrar.
             return Result.success()
         }
+        return umDeCadaVez.withLock { enviarTudo(container) }
+    }
+
+    private suspend fun enviarTudo(container: AppContainer): Result {
         val aulas = container.aulaDao
         val presencas = container.presencasDao
 
@@ -52,7 +61,8 @@ class SyncWorker(contexto: Context, parametros: WorkerParameters) : CoroutineWor
 
     /** Falso se falhou e vale a pena repetir mais tarde. */
     private suspend fun enviar(nome: String, envio: suspend () -> Unit): Boolean = try {
-        envio()
+        // Um envio começado vai até ao fim, mesmo que o pedido seja substituído por outro.
+        withContext(NonCancellable) { envio() }
         Log.i(TAG, "Enviada: $nome")
         true
     } catch (e: CancellationException) {
@@ -68,13 +78,19 @@ class SyncWorker(contexto: Context, parametros: WorkerParameters) : CoroutineWor
         private const val TAG = "SyncWorker"
         private const val NOME = "sincronizar-aulas"
 
-        /** Pede uma sincronização. Se já houver uma a correr, esta fica na fila a seguir. */
+        /** Dois envios ao mesmo tempo gravavam a mesma aula, e as regras recusavam o segundo. */
+        private val umDeCadaVez = Mutex()
+
+        /**
+         * Pede uma sincronização já. Substitui a que houver: depois de várias falhas, essa podia estar à espera
+         * horas.
+         */
         fun agendar(context: Context) {
             val pedido = OneTimeWorkRequestBuilder<SyncWorker>()
                 .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
                 .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 15, TimeUnit.SECONDS)
                 .build()
-            WorkManager.getInstance(context).enqueueUniqueWork(NOME, ExistingWorkPolicy.APPEND_OR_REPLACE, pedido)
+            WorkManager.getInstance(context).enqueueUniqueWork(NOME, ExistingWorkPolicy.REPLACE, pedido)
         }
     }
 }

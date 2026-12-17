@@ -24,16 +24,27 @@ class VerificarWorker(contexto: Context, parametros: WorkerParameters) : Corouti
 
     override suspend fun doWork(): Result {
         val container = (applicationContext as CadernetaApp).container
+        val notificador = Notificador(applicationContext, container)
         try {
-            Notificador(applicationContext, container).verificar()
+            try {
+                notificador.verificar()
+            } catch (e: FirebaseFirestoreException) {
+                if (!semLigacao(e)) throw e
+                // Em segundo plano o Android corta a rede à app e o Firestore fica como desligado,
+                // mesmo quando esta verificação já tem rede.
+                container.religarFirestore()
+                notificador.verificar()
+            }
         } catch (e: Exception) {
             Log.w(TAG, "Não foi possível verificar a agenda", e)
             // Depois de a app estar parada, o Firestore demora a voltar a ligar: tenta outra vez daqui a pouco.
-            val semLigacao = e is FirebaseFirestoreException && e.code == FirebaseFirestoreException.Code.UNAVAILABLE
-            if (semLigacao && runAttemptCount < 3) return Result.retry()
+            if (semLigacao(e) && runAttemptCount < 3) return Result.retry()
         }
         return Result.success()
     }
+
+    private fun semLigacao(e: Exception) =
+        e is FirebaseFirestoreException && e.code == FirebaseFirestoreException.Code.UNAVAILABLE
 
     companion object {
         private const val TAG = "Notificacoes"

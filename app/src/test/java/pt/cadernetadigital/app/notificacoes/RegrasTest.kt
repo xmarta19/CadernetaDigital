@@ -95,6 +95,23 @@ class RegrasTest {
     }
 
     @Test
+    fun aSegundaDeDuasSeguidasNaoAvisaQuandoAPrimeiraComeca() {
+        val lista = listOf(m(h(9), EstadoMarcacao.MARCADA), m(h(10), EstadoMarcacao.MARCADA))
+        val antes = eventosAluno("a", lista, emptyList(), null, agora).estado
+        val r = eventosAluno("a", lista, emptyList(), antes, h(9) + 15 * min)
+        assertTrue(r.eventos.isEmpty())
+        // Nem se entretanto a primeira sair da lista.
+        assertTrue(eventosAluno("a", lista.drop(1), emptyList(), r.estado, h(9) + 30 * min).eventos.isEmpty())
+    }
+
+    @Test
+    fun aulaNovaEncostadaAOutraAvisaSoDaNova() {
+        val antes = eventosAluno("a", listOf(m(h(9), EstadoMarcacao.MARCADA)), emptyList(), null, agora).estado
+        val r = eventosAluno("a", listOf(m(h(9), EstadoMarcacao.MARCADA), m(h(10), EstadoMarcacao.MARCADA)), emptyList(), antes, agora)
+        assertEquals(listOf("Aula marcada" to "Sex, 11 dez, 10:00"), r.eventos.map { it.titulo to it.texto })
+    }
+
+    @Test
     fun aceitarAPropriaPropostaNaoAvisa() {
         val antes = eventosAluno("a", listOf(m(h(9), EstadoMarcacao.PROPOSTA, expiraEm = h(8))), emptyList(), null, agora).estado
         val r = eventosAluno("a", listOf(m(h(9), EstadoMarcacao.MARCADA)), emptyList(), antes, agora)

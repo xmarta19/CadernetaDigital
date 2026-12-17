@@ -1,5 +1,5 @@
 // Página dos instrutores: ocupação da semana, aulas registadas, médias e alunos. Sem notas individuais.
-import { dados, alunos, instrutores, eAdmin, estaAtivo, definicoes } from "../app.js";
+import { dados, alunos, instrutores, eAdmin, estaAtivo, definicoes, ocupados } from "../app.js";
 import { esc, inicioDaSemana, maisDias, formatarMedia, COMPETENCIAS, iniciais, blocosPorSemana } from "../util.js";
 import { mediasDasEstatisticas, estadoDoAluno, botaoAcesso, ligarBotoesAcesso } from "./comum.js";
 
@@ -20,7 +20,7 @@ export function paginaInstrutores(raiz) {
         const medias = mediasDasEstatisticas(est ? [est] : []);
         const validas = Object.values(medias).filter((m) => m !== null);
         const mediaGeral = validas.length ? validas.reduce((s, m) => s + m, 0) / validas.length : null;
-        const marcadas = dados.marcacoes.filter((m) => m.instrutorId === i.id && m.inicio >= segunda && m.inicio < domingo).length;
+        const marcadas = [...ocupados(i.id)].filter((inicio) => inicio >= segunda && inicio < domingo).length;
         const ocupacao = Math.round((marcadas / BLOCOS_SEMANA) * 100);
         const seus = alunos().filter((a) => a.instrutorId === i.id);
         const fracas = COMPETENCIAS.filter((c) => medias[c.id] !== null).sort((a, b) => medias[a.id] - medias[b.id]).slice(0, 2);

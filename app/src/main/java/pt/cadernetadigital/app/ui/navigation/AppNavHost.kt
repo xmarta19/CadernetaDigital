@@ -40,8 +40,6 @@ fun AppNavHost(modifier: Modifier = Modifier) {
 
     val escopo = rememberCoroutineScope()
 
-    // Com sessão já iniciada, atualiza o perfil guardado em segundo plano.
-
     // Termina a sessão e apaga os dados deste utilizador no telemóvel (privacidade).
     val sair: () -> Unit = {
         escopo.launch {

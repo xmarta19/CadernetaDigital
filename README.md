@@ -1,53 +1,215 @@
 # Caderneta Digital
 
-Marcação e acompanhamento das aulas práticas de condução.
-
-> **Em desenvolvimento.** Projeto individual de portefólio (Licenciatura em Informática).
+App Android e painel web para uma escola de condução marcar as aulas práticas e teóricas e acompanhar cada aluno ao seu ritmo.
 
 ## O problema
 
-- O aluno não sabe que manobras ainda precisa de treinar nem quando está pronto para o exame.
-- O instrutor não tem, dentro do carro, um histórico rápido do que cada aluno já fez.
-- A marcação das aulas faz-se muitas vezes por telefone ou por mensagem.
+Tirar a carta demora meses e junta três realidades distintas: o aluno, o instrutor e a escola.
 
-O registo oficial das aulas (horas e duração) já é feito pelo dispositivo obrigatório do carro e pelo programa ligado ao IMT. A Caderneta Digital não repete isso.
+- **O aluno** não tem um sítio onde ver as aulas, as presenças, os exames e o que ainda lhe falta treinar.
+- **O instrutor** gere a agenda e vários alunos ao mesmo tempo, e tem de se lembrar de onde ficou cada um.
+- **A escola** marca, remarca e responde a pedidos, sem uma visão clara de todos os alunos e instrutores.
 
-**O dispositivo do carro regista que a aula aconteceu. A Caderneta Digital regista o que o aluno aprendeu.**
+Atualmente, na maioria das escolas, cada um recorre a ferramentas externas para gerir tudo isto, como papel, telefonemas, mensagens e folhas de cálculo, que não estão ligadas entre si.
 
-## Funcionalidades (planeadas)
+A Caderneta Digital une as três no mesmo sítio, da primeira aula teórica ao exame prático: marcações, presenças, progresso, exames e avisos. Cada pessoa vê só o que lhe diz respeito.
 
-**Aluno (app Android)**
-- [ ] Ver as próximas aulas e pedir uma aula num horário livre
-- [ ] Ver o progresso em cada uma das 12 competências da categoria B
-- [ ] Indicador "pronto para exame", com o que ainda falta
+Só não substitui o registo oficial das horas e dos quilómetros, que já é feito pelo aparelho do carro. **O aparelho regista que a aula aconteceu, a Caderneta Digital acompanha todo o percurso do aluno.**
 
-**Instrutor (app Android)**
-- [ ] Agenda do dia e marcação de aulas
-- [ ] Ficha do aluno com as competências a treinar na próxima aula
-- [ ] Registo de uma aula em menos de 30 segundos, mesmo sem rede
+## O que faz
 
-**Secretaria e direção (painel web)**
-- [ ] Calendário semanal por instrutor e resposta aos pedidos dos alunos
-- [ ] Resumo da escola, ficha de cada aluno e página por instrutor
+**Aluno (app)**
+- Vê as próximas aulas, pede aulas em horários livres e responde às propostas do instrutor
+- Vê o progresso nas 12 competências e o que falta para estar "pronto para exame"
+- Vê as aulas teóricas, as presenças e os exames
+
+**Instrutor (app)**
+- Agenda do dia, marcação de aulas, pedidos e propostas
+- Regista uma aula com notas de 1 a 5 por competência, mesmo sem rede
+- Ficha de cada aluno com o que treinar a seguir
+- Presenças e sumário das aulas teóricas
+
+**Secretaria e admin (painel web)**
+- Calendário por instrutor, pedidos, aulas teóricas e exames
+- Resumo da escola, lista de alunos e página dos instrutores
+- Convites para novas contas
+- Só o admin: notas de cada aluno e regras da escola (horário, mínimos para o exame)
+
+A app também avisa no telemóvel (lembretes, pedidos, propostas e cancelamentos) com a possibilidade de gerar fichas em PDF com toda a informação relevante, de acordo com o seu perfil.
+
+## Como funciona
+
+Este é o caminho de uma aula, desde que o instrutor a guarda até o aluno a ver.
+
+```mermaid
+flowchart LR
+    subgraph APP[App do instrutor]
+        E[Ecrãs] -->|"guarda"| R[(Room)]
+        R -->|"espera por rede"| S[SyncWorker]
+    end
+    S -->|"envia"| G{Regras do Firestore}
+    G -->|"aceita e grava"| F[(Cloud Firestore)]
+    F -->|"tempo real"| A[App do aluno]
+    F -->|"tempo real"| P[Painel web]
+    E -.->|"marcações, só com rede"| G
+```
+
+1. **Guarda:** o instrutor regista a aula e ela fica logo no telemóvel, na base de dados local (Room).
+2. **Espera por rede:** a aula fica pendente até haver ligação, mesmo que a app seja fechada.
+3. **Envia:** o `SyncWorker` envia a aula, o resumo do aluno e as estatísticas do instrutor de uma só vez. Ou fica tudo gravado, ou nada.
+4. **Aceita e grava:** as regras do Firestore confirmam quem está a enviar e se os dados estão certos. Se não estiverem, recusam.
+5. **Tempo real:** a aula aparece na app do aluno e os totais mudam no painel, sem ser preciso atualizar.
+
+**E as marcações?** Marcar, aceitar e cancelar seguem a linha tracejada: vão diretas ao Firestore e só funcionam com rede. Se ficassem guardadas para enviar depois, duas pessoas podiam ficar com a mesma hora.
+
+**Sem rede**, o instrutor continua a registar aulas e presenças, e todos continuam a ver na app a última versão guardada, com a hora da atualização.
 
 ## Tecnologias
 
-- Android: Kotlin, Jetpack Compose, Material 3, Navigation Compose
-- Dados: Firebase Authentication, Cloud Firestore, Room
-- Sincronização: WorkManager
-- Painel web: HTML, CSS e JavaScript com o Firebase Web SDK
+| Parte | Tecnologias |
+|---|---|
+| App | Kotlin, Jetpack Compose, Material 3, Navigation Compose, ViewModel, Coroutines, Room, WorkManager, Credential Manager (login com Google), notificações e PDF do Android |
+| Dados | Firebase Authentication, Cloud Firestore, Firestore Security Rules |
+| Painel | HTML, CSS e JavaScript com o Firebase JS SDK, sem framework nem passo de compilação |
+| Scripts e ferramentas | Python 3 com `firebase-admin`, Firebase CLI |
+| Testes | JUnit |
 
-## Decisões em estudo
+## Instalar
 
-- **Rede fraca no carro:** comparação entre gravar diretamente no Firestore (online-only) e gravar primeiro no telemóvel com sincronização posterior (offline-first).
-- **Segurança:** acesso por perfil (aluno, instrutor, secretaria, direção) garantido pelas Firestore Security Rules, não só pela interface.
+É preciso o Android Studio com o Android SDK 37, o JDK 25, Python 3.11 ou mais recente, Node.js 22 ou mais recente e uma conta Google para o Firebase (plano gratuito).
 
-## Como correr
+### 1. Projeto no Firebase
 
-1. Abrir o projeto no Android Studio.
-2. Criar um projeto no Firebase, registar a app Android com o package `pt.cadernetadigital.app` e colocar o `google-services.json` em `app/`. Este ficheiro não está no repositório.
-3. Correr a app num emulador ou num telemóvel com Android 8.0 ou superior.
+1. Na [consola do Firebase](https://console.firebase.google.com), cria um projeto.
+2. Em **Authentication**, ativa os métodos **Email/password** e **Google**.
+3. Em **Firestore Database**, cria a base de dados em modo de produção, numa região da Europa (por exemplo `eur3`).
+4. No terminal, dentro da pasta do projeto, publica as regras e os índices. O comando `firebase projects:list` mostra o ID do projeto:
 
-## Dados
+   ```powershell
+   npm install -g firebase-tools
+   ```
 
-Só são usados dados fictícios. Nenhum dado real de alunos.
+   ```powershell
+   firebase login
+   ```
+
+   ```powershell
+   firebase deploy --only firestore --project ID-DO-PROJETO
+   ```
+
+### 2. App Android
+
+1. Na consola, adiciona uma app Android com o package `pt.cadernetadigital.app`.
+2. Para entrar com Google, junta o SHA-1 que aparece com:
+
+   ```powershell
+   .\gradlew signingReport
+   ```
+
+3. Descarrega o `google-services.json` e põe-no na pasta `app/`.
+4. Abre o projeto no Android Studio, faz Sync e corre a app num telemóvel ou emulador com Android 8.0 ou superior. Foi testada num emulador com Google Play.
+
+### 3. Painel web
+
+1. Na consola, adiciona uma app Web.
+2. Copia `web/js/firebase-config.example.js` para `web/js/firebase-config.js` e preenche com os dados dessa app.
+3. Na raiz do projeto:
+
+   ```powershell
+   python web/servir.py
+   ```
+
+4. Para entrar com Google no painel, confirma que `localhost` está nos [domínios autorizados](https://console.firebase.google.com/project/_/authentication/settings).
+5. Abre http://localhost:8080.
+
+## Carregar os dados de exemplo
+
+Um projeto novo começa vazio. Este script cria alunos, instrutores, aulas e exames inventados, para haver o que ver.
+
+1. Na consola do Firebase, abre as [contas de serviço](https://console.firebase.google.com/project/_/settings/serviceaccounts/adminsdk), escolhe o projeto, marca **Python** e gera uma chave privada nova.
+2. Põe o ficheiro descarregado na pasta do projeto, sem lhe mudar o nome. Não o partilhes, porque dá acesso total ao Firebase.
+3. No terminal, dentro da pasta do projeto:
+
+   ```powershell
+   pip install firebase-admin
+   ```
+
+   ```powershell
+   python scripts/dados_ficticios.py --password --chave NOME-DO-FICHEIRO.json
+   ```
+
+4. O terminal pede duas passwords, escolhidas por ti (8 caracteres ou mais): a primeira é das contas de exemplo e a segunda é do admin.
+
+Já podes entrar com estas contas:
+
+| Perfil | Email | Onde |
+|---|---|---|
+| Admin | `admin@caderneta.test` | Painel |
+| Secretaria | `joana.reis@caderneta.test` | Painel |
+| Instrutor | `rui.costa@caderneta.test` | App |
+| Aluno | `diogo.ferreira@caderneta.test` | App |
+
+Para apagar os dados e ficar só com o admin e as regras da escola:
+
+```powershell
+python scripts/dados_ficticios.py --apagar --chave NOME-DO-FICHEIRO.json
+```
+
+## Demonstração
+
+Abre o painel com a conta de admin e a app com a conta do instrutor (Rui Costa).
+
+1. **Marcar uma aula.** Na app, em "Agenda", toca em "Marcar" e escolhe um aluno e uma hora livre. A aula aparece logo no calendário do painel.
+2. **Registar uma aula sem rede.** Desliga a internet do telemóvel. Em "Alunos", abre um aluno, toca em "Registar aula", dá as notas e guarda. De volta a "Alunos", aparece "1 aula por sincronizar".
+3. **Tentar marcar sem rede.** Toca outra vez em "Marcar". A app não deixa e avisa que é precisa internet.
+4. **Voltar a ter rede.** Liga a internet. O aviso desaparece e, no painel, em "Alunos", o número de aulas desse aluno aumenta.
+5. **Pedir uma aula como aluno.** Termina a sessão e entra com a conta do aluno (Diogo Ferreira). Em "Agenda", toca em "Pedir aula" e envia o pedido. Ele aparece no calendário do painel e na agenda do instrutor.
+
+## Testes
+
+```powershell
+.\gradlew test
+```
+
+São 96 testes unitários. Cobrem a regra "pronto para exame", o horário e as marcações, as aulas seguidas, as propostas, os resumos e estatísticas, as notificações, as fichas em PDF, o login e a conversão dos dados guardados no telemóvel.
+
+## Estrutura
+
+| Pasta | O que tem |
+|---|---|
+| [`app/`](app) | App Android |
+| [`web/`](web) | Painel da secretaria e do admin |
+| [`scripts/`](scripts) | Dados de exemplo e cópias de segurança |
+| [`firestore.rules`](firestore.rules) | Regras de quem pode ler e escrever cada dado |
+| [`firestore.indexes.json`](firestore.indexes.json) | Índices do Firestore, usados nos avisos do telemóvel |
+| [`testes/`](testes) | Evidências dos testes, como a [instalação num Firebase novo](testes/instalacao) |
+
+Dentro da app, o código está em [`app/src/main/java/pt/cadernetadigital/app`](app/src/main/java/pt/cadernetadigital/app):
+
+| Pasta | O que tem |
+|---|---|
+| `ui` | Ecrãs do aluno e do instrutor, login e fichas em PDF |
+| `model` | Regras da escola, como o "pronto para exame" e os horários |
+| `data` | Leitura e gravação dos dados, no telemóvel e no Firestore |
+| `notificacoes` | Lembretes e avisos |
+
+## Decisões
+
+- **Guardar primeiro no telemóvel.** A alternativa era gravar diretamente no Firestore, mas essa gravação falha sem rede, e durante uma aula na estrada a rede pode falhar.
+- **Marcações só com ligação.** A hora é reservada numa transação, por isso duas pessoas não ficam com a mesma.
+- **Permissões no servidor.** Cada perfil só lê e escreve o que as regras deixam, mesmo que alguém contorne a app.
+- **Sem servidor próprio.** As notificações são geradas no telemóvel, o que evita custos e mais uma peça para manter.
+
+## Limites
+
+- Uma instalação serve uma só escola, e só a categoria B.
+- O Android pode atrasar os avisos quando a app está fechada, porque não há push a partir de um servidor.
+- O painel precisa sempre de ligação.
+
+## Possíveis melhorias
+
+- Avisos enviados por um servidor, para chegarem a horas mesmo com a app fechada.
+- Perguntas de treino para o exame de código.
+- Outras categorias além da B, cada uma com as suas competências.
+- Várias escolas na mesma instalação.
+- Versão para iPhone.

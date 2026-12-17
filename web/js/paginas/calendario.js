@@ -1,6 +1,6 @@
 // Calendário: a semana de um instrutor, ou um dia com todos os instrutores lado a lado.
 // Mostra os pedidos dos alunos e deixa marcar aulas nos blocos livres.
-import { dados, instrutores, alunos, nomeDe, gruposDePedidos, respostas, avisar, mensagemDeErro, desenhar, estaAtivo, definicoes } from "../app.js";
+import { dados, instrutores, alunos, nomeDe, gruposDePedidos, respostas, avisar, mensagemDeErro, desenhar, estaAtivo, definicoes, ocupados } from "../app.js";
 import { marcar, aceitar, apagarMarcacao, apagarAviso, grupoSeguido } from "../acoes.js";
 import { perguntarCancelar } from "./exames.js";
 import { esc, horasDoDia, horasDaSemana, inicioDoBloco, inicioDaSemana, maisDias, nomeDia, diaEMes, dataEHora, dataCurta } from "../util.js";
@@ -488,8 +488,8 @@ function dataIso(d) {
 function seguidasLivres(instrutorId, inicio) {
   const dia = new Date(inicio);
   const horas = horasDoDia(dia, definicoes().horario);
-  const ocupados = new Set(dados.marcacoes.filter((m) => m.instrutorId === instrutorId).map((m) => m.inicio));
+  const ocupado = ocupados(instrutorId);
   let n = 0;
-  while (n < definicoes().maxSeguidas && horas.includes(dia.getHours() + n) && !ocupados.has(inicio + n * 3_600_000)) n++;
+  while (n < definicoes().maxSeguidas && horas.includes(dia.getHours() + n) && !ocupado.has(inicio + n * 3_600_000)) n++;
   return Math.max(1, n);
 }

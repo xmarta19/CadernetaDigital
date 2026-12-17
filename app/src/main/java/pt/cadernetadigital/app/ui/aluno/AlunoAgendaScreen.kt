@@ -150,7 +150,7 @@ fun AlunoAgendaScreen(
                         Spacer(Modifier.width(14.dp))
                         Column(Modifier.weight(1f)) {
                             Text(
-                                "${dataCurta(m.inicio).substringBefore(',')}, %02d:00 - %02d:00".format(d.hour, d.hour + n),
+                                "${dataCurta(m.inicio).substringBefore(',')}, %02d:00 - %02d:00".format(d.hour, (d.hour + n) % 24),
                                 style = MaterialTheme.typography.titleSmall,
                             )
                             Text(
@@ -158,7 +158,7 @@ fun AlunoAgendaScreen(
                                     val t = tentativa(exame, estado.exames)
                                     "Exame prático" + if (proximas && t > 1) ", $t.ª tentativa" else ""
                                 } else when (m.estado) {
-                                    EstadoMarcacao.PEDIDA -> if (n > 1) "$n aulas, à espera de confirmação" else "À espera de confirmação"
+                                    EstadoMarcacao.PEDIDA -> if (m.inicio <= agora) "Sem resposta" else if (n > 1) "$n aulas, à espera de confirmação" else "À espera de confirmação"
                                     EstadoMarcacao.PROPOSTA -> (if (n > 1) "$n aulas, responde" else "Responde") + " até ${dataEHora(m.expiraEm ?: m.inicio)}"
                                     EstadoMarcacao.MARCADA -> if (n > 1) "$n aulas seguidas" else "Aula marcada"
                                     EstadoMarcacao.REALIZADA -> if (n > 1) "$n aulas feitas" else "Aula feita"

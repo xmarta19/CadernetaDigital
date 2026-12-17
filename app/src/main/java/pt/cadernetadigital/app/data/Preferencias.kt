@@ -41,6 +41,9 @@ class Preferencias(context: Context) {
         )
     }
 
+    /** Quem entrou por último, se não terminou a sessão na app (o Firebase também a pode terminar). */
+    val ultimoUid: String? get() = prefs.getString(UID, null)
+
     fun limparUtilizador() = prefs.edit {
         remove(UID)
         remove(NOME)

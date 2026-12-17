@@ -1,6 +1,6 @@
 // Aulas teóricas: marcar (uma ou todas as semanas), mudar o tema e cancelar. Só a secretaria e o admin.
 // A teórica ocupa a agenda do instrutor que a dá. As presenças marca-as o instrutor, na app.
-import { dados, instrutores, nomeDe, avisar, mensagemDeErro, estaAtivo, definicoes } from "../app.js";
+import { dados, instrutores, nomeDe, avisar, mensagemDeErro, estaAtivo, definicoes, ocupados } from "../app.js";
 import { marcarTeorica, cancelarTeorica, mudarTema } from "../acoes.js";
 import { esc, dataCurta, dataEHora, horasDoDia, inicioDoBloco, inicioDaSemana, maisDias, lerDia, dataIso, diaEMes } from "../util.js";
 
@@ -84,15 +84,6 @@ async function executar(acao, sucesso) {
     console.warn(e);
     avisar(mensagemDeErro(e));
   }
-}
-
-/** Blocos ocupados na agenda de um instrutor: marcações e teóricas. */
-function ocupados(instrutorId) {
-  const s = new Set(dados.marcacoes.filter((m) => m.instrutorId === instrutorId).map((m) => m.inicio));
-  for (const t of dados.teoricas.filter((x) => x.instrutorId === instrutorId)) {
-    for (let k = 0; k < t.blocos; k++) s.add(t.inicio + k * HORA_MS);
-  }
-  return s;
 }
 
 /** Horas do dia em que a teórica cabe: [blocos] horas seguidas, livres e ainda por vir. */

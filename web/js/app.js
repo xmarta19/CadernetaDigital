@@ -93,6 +93,12 @@ export const respostas = () => {
   }
   return [...recusadas, ...semResposta].sort((a, b) => a.inicio - b.inicio);
 };
+/** Blocos ocupados na agenda de um instrutor: marcações e teóricas. */
+export const ocupados = (instrutorId) => new Set([
+  ...dados.marcacoes.filter((m) => m.instrutorId === instrutorId).map((m) => m.inicio),
+  ...dados.teoricas.filter((t) => t.instrutorId === instrutorId)
+    .flatMap((t) => Array.from({ length: t.blocos }, (_, k) => t.inicio + k * 3_600_000)),
+]);
 export const pedidosPorResponder = () =>
   dados.marcacoes.filter((m) => m.estado === "PEDIDA" && m.inicio > Date.now()).sort((a, b) => a.inicio - b.inicio);
 
@@ -121,14 +127,14 @@ const svgOlho = (extra = "") => `<svg width="20" height="20" viewBox="0 0 24 24"
 const OLHO = svgOlho();
 const OLHO_FECHADO = svgOlho(`<path d="M3 3l18 18"/>`);
 
-function mostrarLogin(erro = "") {
+function mostrarLogin(erro = "", email = "") {
   raiz.innerHTML = `
     <main class="login">
       <form class="cartao" id="form-login" novalidate>
         <div class="marca">${logo()}<span>Caderneta Digital</span></div>
         <h1>Painel da escola</h1>
         <label class="campo">Email
-          <input id="email" type="email" autocomplete="username" required>
+          <input id="email" type="email" autocomplete="username" required value="${esc(email)}">
         </label>
         <label class="campo">Password
           <span class="com-olho">
@@ -147,13 +153,13 @@ function mostrarLogin(erro = "") {
     ev.preventDefault();
     const email = document.getElementById("email").value.trim();
     const password = document.getElementById("password").value;
-    if (!email || !password) return mostrarLogin("Preenche o email e a password.");
+    if (!email || !password) return mostrarLogin("Preenche o email e a password.", email);
     try {
       await signInWithEmailAndPassword(auth, email, password);
     } catch (e) {
       const c = e?.code ?? "";
       mostrarLogin(c.includes("invalid") || c.includes("wrong") || c.includes("user-not-found")
-        ? "Email ou password errados." : mensagemDeErro(e));
+        ? "Email ou password errados." : mensagemDeErro(e), email);
     }
   });
   document.getElementById("ver-password").addEventListener("click", (ev) => {
@@ -320,6 +326,7 @@ export function desenhar() {
 
   // Guarda o foco e o scroll para o redesenho em tempo real não atrapalhar quem está a trabalhar.
   const focado = document.activeElement?.id;
+  const cursor = focado ? document.activeElement.selectionStart : null;
   const scroll = window.scrollY;
 
   raiz.innerHTML = `
@@ -363,7 +370,10 @@ export function desenhar() {
   const campo = focado ? document.getElementById(focado) : null;
   if (campo) {
     campo.focus();
-    if (campo.type === "search" || campo.type === "text") campo.setSelectionRange(campo.value.length, campo.value.length);
+    if (campo.type === "search" || campo.type === "text") {
+      const onde = cursor ?? campo.value.length;
+      campo.setSelectionRange(onde, onde);
+    }
   }
   window.scrollTo(0, scroll);
 }

@@ -129,7 +129,10 @@ class LoginViewModel(private val container: AppContainer) : ViewModel() {
         viewModelScope.launch {
             try {
                 val conta = autenticar()
+                val anterior = container.preferencias.ultimoUid
                 val utilizador = obterPerfil(conta)
+                // Se entrou outra pessoa sem a anterior ter terminado a sessão, os dados dela não ficam.
+                if (anterior != null && anterior != utilizador.uid) container.apagarDadosLocais()
 
                 if (utilizador.perfil == Perfil.SECRETARIA || utilizador.perfil == Perfil.ADMIN) {
                     container.terminarSessao()

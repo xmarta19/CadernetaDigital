@@ -104,7 +104,7 @@ private fun rotulo(m: Marcacao, agora: Long) = if (m.caducou(agora)) "CADUCADA" 
 
 private fun quantas(n: Int, uma: String, varias: String) = if (n > 1) varias.replace("#", "$n") else uma
 
-/** Estado de cada grupo na verificação anterior, por id da primeira marcação. */
+/** Estado de cada marcação na verificação anterior, por id. */
 private fun estadosAnteriores(anterior: Set<String>?): Map<String, String> =
     anterior.orEmpty().filter { it.startsWith("m:") }.associate { it.substring(2).substringBeforeLast(":") to it.substringAfterLast(":") }
 
@@ -136,22 +136,25 @@ fun eventosAluno(uid: String, marcacoes: List<Marcacao>, avisos: List<Aviso>, an
     val antes = estadosAnteriores(anterior)
     val estado = mutableSetOf<String>()
     val eventos = mutableListOf<Evento>()
-    for (g in grupos(marcacoes.filter { it.inicio > agora })) {
-        val p = g.first()
-        val r = rotulo(p, agora)
-        estado += "m:${p.id}:$r"
-        if (anterior == null) continue
+    for (g in grupos(marcacoes)) {
+        val r = rotulo(g.first(), agora)
+        g.forEach { estado += "m:${it.id}:$r" }
+        // Um grupo que já começou não avisa: as aulas a seguir não são novas.
+        if (anterior == null || g.first().inicio <= agora) continue
+        // Só conta o que mudou, por exemplo uma aula nova encostada a outra já conhecida.
+        val novas = g.filter { antes[it.id] != r }
+        val p = novas.firstOrNull() ?: continue
         val ant = antes[p.id]
         when {
-            r == "PROPOSTA" && ant != r -> eventos += Evento(
+            r == "PROPOSTA" -> eventos += Evento(
                 TipoEvento.PROPOSTA_NOVA,
-                quantas(g.size, "Nova proposta de aula", "Proposta de # aulas"),
+                quantas(novas.size, "Nova proposta de aula", "Proposta de # aulas"),
                 "${dataEHora(p.inicio)}. Responde até ${dataEHora(p.expiraEm ?: p.inicio)}.",
             )
             r == "MARCADA" && p.exameId == null && ant == "PEDIDA" ->
                 eventos += Evento(TipoEvento.AULA_MARCADA, "Pedido aceite", dataEHora(p.inicio))
             r == "MARCADA" && p.exameId == null && ant == null && p.criadaPor != uid ->
-                eventos += Evento(TipoEvento.AULA_MARCADA, quantas(g.size, "Aula marcada", "# aulas marcadas"), dataEHora(p.inicio))
+                eventos += Evento(TipoEvento.AULA_MARCADA, quantas(novas.size, "Aula marcada", "# aulas marcadas"), dataEHora(p.inicio))
         }
     }
     for (a in avisos.filter { it.tipo != TipoAviso.PROPOSTA_RECUSADA }) {
@@ -196,17 +199,18 @@ fun eventosInstrutor(
                 eventos += Evento(TipoEvento.POR_REGISTAR, quantas(g.size, "Aula por registar", "# aulas por registar"), "$quem, ${dataEHora(p.inicio)}")
             }
         }
-        if (p.inicio <= agora) continue
-        estado += "m:${p.id}:$r"
-        if (anterior == null) continue
-        val ant = antes[p.id]
+        g.forEach { estado += "m:${it.id}:$r" }
+        if (anterior == null || p.inicio <= agora) continue
+        val novas = g.filter { antes[it.id] != r }
+        val nova = novas.firstOrNull() ?: continue
+        val quando = "$quem, ${dataEHora(nova.inicio)}"
         when {
-            r == "PEDIDA" && ant != r && p.criadaPor != uid ->
-                eventos += Evento(TipoEvento.PEDIDO_NOVO, quantas(g.size, "Novo pedido de aula", "Pedido de # aulas"), "$quem, ${dataEHora(p.inicio)}")
-            r == "MARCADA" && ant == "PROPOSTA" ->
-                eventos += Evento(TipoEvento.RESPOSTA, "Proposta aceite", "$quem, ${dataEHora(p.inicio)}")
-            r == "CADUCADA" && ant != r ->
-                eventos += Evento(TipoEvento.RESPOSTA, "Proposta sem resposta", "$quem, ${dataEHora(p.inicio)}")
+            r == "PEDIDA" && nova.criadaPor != uid ->
+                eventos += Evento(TipoEvento.PEDIDO_NOVO, quantas(novas.size, "Novo pedido de aula", "Pedido de # aulas"), quando)
+            r == "MARCADA" && antes[nova.id] == "PROPOSTA" ->
+                eventos += Evento(TipoEvento.RESPOSTA, "Proposta aceite", quando)
+            r == "CADUCADA" ->
+                eventos += Evento(TipoEvento.RESPOSTA, "Proposta sem resposta", quando)
         }
     }
     for (a in recusas) {

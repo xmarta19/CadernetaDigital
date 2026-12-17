@@ -43,6 +43,7 @@ import pt.cadernetadigital.app.model.Competencias
 import pt.cadernetadigital.app.model.Marcacao
 import pt.cadernetadigital.app.model.TipoAviso
 import pt.cadernetadigital.app.model.TipoExame
+import pt.cadernetadigital.app.model.grupoSeguido
 import pt.cadernetadigital.app.model.tentativa
 import pt.cadernetadigital.app.ui.componentes.Avatar
 import pt.cadernetadigital.app.ui.componentes.CaixaErro
@@ -123,7 +124,8 @@ fun AlunoInicioScreen(
                                 val cor = MaterialTheme.colorScheme.onPrimary
                                 Text("Próxima aula", style = MaterialTheme.typography.labelLarge, color = cor.copy(alpha = 0.9f))
                                 Text(dataEHora(proxima.inicio), style = MaterialTheme.typography.headlineSmall, color = cor)
-                                Text("60 min", style = MaterialTheme.typography.bodyMedium, color = cor.copy(alpha = 0.9f))
+                                val n = grupoSeguido(proxima, estado.marcacoes).count { it.inicio >= proxima.inicio }
+                                Text(if (n > 1) "$n aulas seguidas" else "60 min", style = MaterialTheme.typography.bodyMedium, color = cor.copy(alpha = 0.9f))
                             } else {
                                 Text("Próxima aula", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 Text("Não tens aulas marcadas", style = MaterialTheme.typography.titleMedium)

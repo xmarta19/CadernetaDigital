@@ -67,7 +67,7 @@ fun MarcarAulaScreen(
     var aMarcar by remember { mutableStateOf(false) }
     var quantas by rememberSaveable { mutableIntStateOf(1) }
     var proposta by rememberSaveable { mutableStateOf(propostaInicial) }
-    val dia = LocalDate.ofEpochDay(diaEscolhido).takeIf { it in dias } ?: dias.first()
+    val dia = LocalDate.ofEpochDay(diaEscolhido).takeIf { it >= hoje } ?: dias.first()
 
     val blocos = blocosParaMarcar(dia, horario, estado.ocupados, agora, quantas)
 

@@ -59,6 +59,8 @@ import pt.cadernetadigital.app.ui.componentes.LocalDefinicoes
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
 import pt.cadernetadigital.app.ui.componentes.EcraComSeparadores
+import pt.cadernetadigital.app.ui.navigation.abrir
+import pt.cadernetadigital.app.ui.navigation.voltarDe
 import pt.cadernetadigital.app.ui.componentes.Separador
 import androidx.compose.foundation.pager.rememberPagerState
 
@@ -154,20 +156,20 @@ fun InstrutorApp(aoSair: () -> Unit) {
                         when (indice) {
                             0 -> AgendaScreen(
                                 estado,
-                                aoMarcar = { inicio -> nav.navigate(RotasInstrutor.marcar(inicio = inicio)) },
-                                aoAbrirFicha = { nav.navigate(RotasInstrutor.ficha(it)) },
+                                aoMarcar = { inicio -> nav.abrir(RotasInstrutor.marcar(inicio = inicio)) },
+                                aoAbrirFicha = { nav.abrir(RotasInstrutor.ficha(it)) },
                                 aoRegistar = { m ->
                                     // Aulas seguidas: um só registo, a começar na primeira do grupo.
                                     val grupo = grupoSeguido(m, estado.marcacoes)
-                                    nav.navigate(RotasInstrutor.registar(m.alunoId, grupo.first(), grupo.size))
+                                    nav.abrir(RotasInstrutor.registar(m.alunoId, grupo.first(), grupo.size))
                                 },
                                 aoAceitar = instrutorVm::aceitar,
                                 aoCancelar = { porCancelar = it },
-                                aoAbrirTeorica = { nav.navigate(RotasInstrutor.teorica(it)) },
-                                aoProporOutra = { r -> nav.navigate(RotasInstrutor.marcar(r.alunoId, proposta = true)) },
+                                aoAbrirTeorica = { nav.abrir(RotasInstrutor.teorica(it)) },
+                                aoProporOutra = { r -> nav.abrir(RotasInstrutor.marcar(r.alunoId, proposta = true)) },
                                 aoFecharResposta = instrutorVm::fecharResposta,
                             )
-                            1 -> AlunosScreen(estado, aoAbrirAluno = { nav.navigate(RotasInstrutor.ficha(it)) })
+                            1 -> AlunosScreen(estado, aoAbrirAluno = { nav.abrir(RotasInstrutor.ficha(it)) })
                             else -> DefinicoesScreen(
                                 estado = estado,
                                 aoSair = aoSair,
@@ -203,7 +205,7 @@ fun InstrutorApp(aoSair: () -> Unit) {
                         inicioInicial = entrada.arguments?.getLong("inicio")?.takeIf { it > 0 },
                         propostaInicial = entrada.arguments?.getBoolean("proposta") == true,
                         aoMarcar = instrutorVm::marcar,
-                        aoVoltar = { nav.popBackStack() },
+                        aoVoltar = { nav.voltarDe(entrada) },
                     )
                 }
                 composable(
@@ -214,9 +216,9 @@ fun InstrutorApp(aoSair: () -> Unit) {
                     TeoricaScreen(
                         estado,
                         teoricaId = id,
-                        aoVoltar = { nav.popBackStack() },
+                        aoVoltar = { nav.voltarDe(entrada) },
                         aoGuardar = { mudancas, total ->
-                            instrutorVm.guardarTeorica(id, mudancas, total) { nav.popBackStack() }
+                            instrutorVm.guardarTeorica(id, mudancas, total) { nav.voltarDe(entrada) }
                         },
                     )
                 }
@@ -227,9 +229,9 @@ fun InstrutorApp(aoSair: () -> Unit) {
                     val alunoId = entrada.arguments?.getString("alunoId").orEmpty()
                     FichaAlunoScreen(
                         item = estado.aluno(alunoId),
-                        aoVoltar = { nav.popBackStack() },
-                        aoRegistar = { nav.navigate(RotasInstrutor.registar(alunoId)) },
-                        aoMarcar = { nav.navigate(RotasInstrutor.marcar(alunoId = alunoId)) },
+                        aoVoltar = { nav.voltarDe(entrada) },
+                        aoRegistar = { nav.abrir(RotasInstrutor.registar(alunoId)) },
+                        aoMarcar = { nav.abrir(RotasInstrutor.marcar(alunoId = alunoId)) },
                     )
                 }
                 composable(
@@ -245,8 +247,8 @@ fun InstrutorApp(aoSair: () -> Unit) {
                     RegistarAulaScreen(
                         item = estado.aluno(alunoId),
                         ocupados = estado.ocupados,
-                        aoVoltar = { nav.popBackStack() },
-                        aoGuardar = { nav.popBackStack() },
+                        aoVoltar = { nav.voltarDe(entrada) },
+                        aoGuardar = { nav.voltarDe(entrada) },
                         semLigacao = estado.copiaLocal != null,
                         aoMarcarProxima = { inicio -> instrutorVm.marcar(alunoId, inicio) },
                     )

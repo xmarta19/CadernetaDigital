@@ -60,9 +60,15 @@ class AulasFirestore(
             // as dos blocos a seguir do mesmo aluno (se ainda existirem e estiverem marcadas).
             val marcacoesPorFechar = if (aula.marcacaoId == null) emptyList() else
                 (0 until aula.numeroAulas)
-                    .map { k -> db.collection("marcacoes").document(Marcacao.idMarcacao(aula.instrutorId, aula.data + k * BLOCO_MS)) }
-                    .map { t.get(it) }
-                    .filter { it.exists() && it.getString("estado") == "MARCADA" && it.getString("alunoId") == aula.alunoId }
+                    .map { k -> Marcacao.idMarcacao(aula.instrutorId, aula.data + k * BLOCO_MS) }
+                    // As regras recusam ler uma marcação que não existe (cancelada, ou uma aula que durou mais do
+                    // que o marcado). A ocupação do bloco pode ler-se sempre e diz se há marcação.
+                    .filter { id -> t.get(db.collection("ocupacao").document(id)).let { it.exists() && !it.contains("teoricaId") } }
+                    .map { t.get(db.collection("marcacoes").document(it)) }
+                    .filter {
+                        it.exists() && it.getString("estado") == "MARCADA" && it.getString("alunoId") == aula.alunoId &&
+                            !it.contains("exameId")
+                    }
 
             val todas = aulasDoAluno.filter { it.id != aula.id } + aula
             val resumo = novoResumo(resumoAntes, aula, todas, definicoes())

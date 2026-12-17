@@ -2,7 +2,7 @@
 // O prático ocupa blocos da agenda do instrutor do aluno, que o acompanha. O código não ocupa ninguém.
 import {
   dados, alunos, nomeDe, avisar, mensagemDeErro, estaAtivo, definicoes, examesPorRegistar,
-  praticos, codigos, numTeoricas, codigoAprovado,
+  praticos, codigos, numTeoricas, codigoAprovado, ocupados,
 } from "../app.js";
 import {
   marcarExame, cancelarExame, registarResultado, marcarExameCodigo, cancelarExameCodigo, registarCodigo,
@@ -34,7 +34,9 @@ function textoResultado(e) {
   return eCodigo(e) ? `${r}, ${e.erradas} ${e.erradas === 1 ? "errada" : "erradas"}` : r;
 }
 
-export function paginaExames(raiz) {
+export function paginaExames(raiz, _parametro, estado) {
+  // O que já se escreveu não se perde quando os dados mudam.
+  estado.erradas ??= {};
   const agora = Date.now();
   const porRegistar = examesPorRegistar();
   const marcados = dados.exames.filter((e) => !e.resultado && e.inicio > agora).sort((a, b) => a.inicio - b.inicio);
@@ -60,7 +62,7 @@ export function paginaExames(raiz) {
           ${eCodigo(e) ? `
           <div class="botoes">
             <label class="nota" for="erradas-${esc(e.id)}">Erradas</label>
-            <input class="erradas" id="erradas-${esc(e.id)}" type="number" min="0" max="30" step="1" inputmode="numeric">
+            <input class="erradas" id="erradas-${esc(e.id)}" type="number" min="0" max="30" step="1" inputmode="numeric" value="${esc(estado.erradas[e.id] ?? "")}">
             <button class="botao pequeno" type="button" data-codigo="${esc(e.id)}">Registar</button>
             <button class="botao discreto pequeno" type="button" data-cancelar-exame="${esc(e.id)}">Cancelar</button>
           </div>` : `
@@ -112,6 +114,9 @@ export function paginaExames(raiz) {
       await executar(() => registarResultado(e.id, b.dataset.resultado), "Resultado registado");
     }));
 
+  raiz.querySelectorAll("input.erradas").forEach((c) =>
+    c.addEventListener("input", () => { estado.erradas[c.id.replace("erradas-", "")] = c.value; }));
+
   raiz.querySelectorAll("[data-codigo]").forEach((b) =>
     b.addEventListener("click", async () => {
       const e = dados.exames.find((x) => x.id === b.dataset.codigo);
@@ -153,15 +158,6 @@ async function executar(acao, sucesso) {
     console.warn(e);
     avisar(mensagemDeErro(e));
   }
-}
-
-/** Blocos ocupados na agenda de um instrutor: marcações e teóricas. */
-function ocupados(instrutorId) {
-  const s = new Set(dados.marcacoes.filter((m) => m.instrutorId === instrutorId).map((m) => m.inicio));
-  for (const t of dados.teoricas.filter((x) => x.instrutorId === instrutorId)) {
-    for (let k = 0; k < t.blocos; k++) s.add(t.inicio + k * HORA_MS);
-  }
-  return s;
 }
 
 /** Horas do dia em que o exame cabe: [blocos] horas seguidas, livres na agenda do instrutor e ainda por vir. */

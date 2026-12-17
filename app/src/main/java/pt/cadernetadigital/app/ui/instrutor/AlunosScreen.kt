@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -37,6 +38,7 @@ import pt.cadernetadigital.app.ui.theme.LaranjaTexto
 fun AlunosScreen(estado: InstrutorEstado, aoAbrirAluno: (String) -> Unit) {
     Column(Modifier.fillMaxSize()) {
         BarraTopo("Alunos")
+        if (estado.pendentes > 0 || estado.aviso != null) Spacer(Modifier.height(10.dp))
         AvisosSincronizacao(estado)
         when {
             estado.aCarregar -> Box(Modifier.padding(16.dp)) { EsqueletoCartoes(3) }

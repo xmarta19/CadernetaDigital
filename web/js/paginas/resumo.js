@@ -12,7 +12,8 @@ export function paginaResumo(raiz) {
   const resumos = new Map(dados.resumos.map((r) => [r.id, r]));
   const segunda = inicioDaSemana(new Date()).getTime();
   const domingo = maisDias(new Date(segunda), 7).getTime();
-  const daSemana = dados.marcacoes.filter((m) => m.inicio >= segunda && m.inicio < domingo && !m.exameId);
+  const daSemana = dados.marcacoes.filter((m) => m.inicio >= segunda && m.inicio < domingo && !m.exameId
+    && (m.estado === "MARCADA" || m.estado === "REALIZADA"));
   const prontos = listaAlunos.filter((a) => resumos.get(a.id)?.pronto);
   const pedidos = gruposDePedidos().map((g) => g[0]);
   const medias = mediasDasEstatisticas(dados.estatisticas);

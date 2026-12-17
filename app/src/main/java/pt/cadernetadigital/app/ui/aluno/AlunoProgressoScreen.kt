@@ -107,12 +107,14 @@ fun AlunoProgressoScreen(estado: AlunoEstado, aoAbrirCompetencia: (Int) -> Unit)
 @Composable
 private fun CartaoProntidao(estado: AlunoEstado) {
     val p = estado.prontidao
-    val (fundo, cor) = if (p.pronto) MaterialTheme.colorScheme.primary to MaterialTheme.colorScheme.onPrimary
+    val aprovado = estado.aprovado != null
+    val (fundo, cor) = if (p.pronto || aprovado) MaterialTheme.colorScheme.primary to MaterialTheme.colorScheme.onPrimary
     else LaranjaClaro to LaranjaTexto
     Surface(color = fundo, shape = MaterialTheme.shapes.large, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(
                 when {
+                    aprovado -> "Aprovado no exame prático."
                     p.pronto -> "Estás pronto para exame. Fala com a escola para o marcar."
                     p.faltas.size == 1 -> "Não. Falta 1 ponto."
                     else -> "Não. Faltam ${p.faltas.size} pontos."
@@ -120,7 +122,7 @@ private fun CartaoProntidao(estado: AlunoEstado) {
                 style = MaterialTheme.typography.titleLarge,
                 color = cor,
             )
-            p.faltas.forEach { falta ->
+            if (!aprovado) p.faltas.forEach { falta ->
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
@@ -150,7 +152,7 @@ private fun LinhaGrafico(c: EstadoCompetencia, aoAbrir: () -> Unit) {
     val abaixo = media != null && media < mediaMinima
     val descricao = when {
         media == null -> "${c.competencia.nome}: ainda não avaliada"
-        else -> "${c.competencia.nome}: média $valor" + if (abaixo) ", abaixo de 4" else ""
+        else -> "${c.competencia.nome}: média $valor" + if (abaixo) ", abaixo do mínimo" else ""
     }
     Column(
         Modifier
