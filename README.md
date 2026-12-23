@@ -37,7 +37,7 @@ O registo oficial das horas e dos quilómetros continua a ser feito pelo aparelh
 
 A app também avisa no telemóvel (lembretes, pedidos, propostas e cancelamentos) com a possibilidade de gerar fichas em PDF com toda a informação relevante, de acordo com o seu perfil.
 
-[Consultar todas as funcionalidades, por perfil (PDF)](docs/funcionalidades.pdf)
+[Consultar todas as funcionalidades](docs/funcionalidades.pdf)
 
 ## Como funciona
 
@@ -70,10 +70,10 @@ Este é o caminho de uma aula, desde que o instrutor a guarda até o aluno a ver
 
 ## Instalar
 
-**Só experimentar**
+**Demonstração online**
 
 - **Painel:** abre https://cadernetadigital-989c7.web.app.
-- **App:** no telemóvel, descarrega o `caderneta-digital.apk` em [Releases](https://github.com/xmarta19/CadernetaDigital/releases), abre-o e autoriza a instalação.
+- **App:** no telemóvel, descarrega o `caderneta-digital.apk` em [Releases](https://github.com/xmarta19/CadernetaDigital/releases).
 
 Os dados são inventados. Entra com uma destas contas, todas com a password `caderneta2027`:
 
