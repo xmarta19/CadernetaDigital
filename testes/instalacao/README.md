@@ -42,15 +42,19 @@ As capturas do painel são de 23 de dezembro, dos passos 1, 2 e 4 repetidos no e
 
 <p align="center"><img src="5-app-agenda-instrutor.png" alt="Pedido na agenda do instrutor" width="260"></p>
 
-A captura da agenda é de uma segunda vez, com os dados de exemplo criados de novo e o mesmo pedido.
-
 ## Convites e login com Google no painel
 
 **Sem convite.** Uma conta Google sem perfil na escola não entra: "Esta conta não tem acesso. Pede um convite à escola."
 
+<p align="center"><img src="6-painel-google.png" alt="Conta Google sem convite" width="300"></p>
+
 **Convidar.** Em Convites, o admin escolhe Google, escreve o email e o nome e escolhe o perfil. O convite fica "À espera".
 
+<p align="center"><img src="8-painel-convite-admin.png" alt="Convite de admin" width="600"></p>
+
 **Com convite.** A conta convidada entra com Google como admin, e o convite sai da lista.
+
+<p align="center"><img src="8-painel-admin-entrou.png" alt="Painel depois de entrar com o convite" width="600"></p>
 
 ## Login com Google na app
 

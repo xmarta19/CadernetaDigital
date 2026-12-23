@@ -14,13 +14,13 @@
 |---|---|---|---|---|
 | 1 | O instrutor marca uma aula | Aparece no calendário do painel, sem recarregar | Como esperado | [Painel](instalacao/1-painel-aula-marcada.png) |
 | 2 | O aluno pede uma aula | O pedido chega ao painel e à agenda do instrutor | Como esperado | [Pedido](instalacao/5-app-pedido-aluno.png), [agenda](instalacao/5-app-agenda-instrutor.png) |
-| 3 | Uma pessoa convidada entra com Google | Entra com o perfil do convite, e o convite sai da lista | Como esperado | [Relatório](instalacao), [teste](regras/sem-acesso.test.js) |
+| 3 | Uma pessoa convidada entra com Google | Entra com o perfil do convite, e o convite sai da lista | Como esperado | [Convite](instalacao/8-painel-convite-admin.png), [entrada](instalacao/8-painel-admin-entrou.png), [teste](regras/sem-acesso.test.js) |
 
 ### Falha e acesso indevido
 
 | # | Caso | Esperado | Obtido | Evidência |
 |---|---|---|---|---|
-| 4 | Conta Google sem convite | Não entra, e o painel explica porquê | "Esta conta não tem acesso. Pede um convite à escola." | [Relatório](instalacao), [teste](regras/sem-acesso.test.js) |
+| 4 | Conta Google sem convite | Não entra, e o painel explica porquê | "Esta conta não tem acesso. Pede um convite à escola." | [Painel](instalacao/6-painel-google.png), [teste](regras/sem-acesso.test.js) |
 | 5 | Sem sessão ou com a conta desativada, ler os dados da escola | Recusado | Recusado | [Teste](regras/sem-acesso.test.js) |
 | 6 | Convite de aluno usado para entrar como admin | Recusado | Recusado | [Teste](regras/sem-acesso.test.js) |
 | 7 | Aluno lê as notas ou as marcações de outro aluno | Recusado | Recusado | [Teste](regras/aluno.test.js) |
