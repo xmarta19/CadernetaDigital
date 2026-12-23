@@ -142,7 +142,7 @@ private fun CartaoProntidao(estado: AlunoEstado) {
 
 /**
  * Uma barra do gráfico (desenhado em Compose, sem bibliotecas).
- * Verde quando cumpre, âmbar quando está abaixo de 4, vazia quando ainda não foi avaliada.
+ * Verde quando cumpre, âmbar quando está abaixo do mínimo, vazia quando ainda não foi avaliada.
  */
 @Composable
 private fun LinhaGrafico(c: EstadoCompetencia, aoAbrir: () -> Unit) {
@@ -183,7 +183,7 @@ private fun LinhaGrafico(c: EstadoCompetencia, aoAbrir: () -> Unit) {
                         .background(if (abaixo) Laranja else MaterialTheme.colorScheme.primary),
                 )
             }
-            // Linha do mínimo (4 em 5 = 80% da largura)
+            // Linha da média mínima da escola
             Box(
                 Modifier
                     .offset(x = largura * (mediaMinima / 5.0).toFloat() - 1.dp)

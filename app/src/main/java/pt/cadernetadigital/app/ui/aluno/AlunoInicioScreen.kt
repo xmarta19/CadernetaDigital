@@ -48,6 +48,7 @@ import pt.cadernetadigital.app.model.tentativa
 import pt.cadernetadigital.app.ui.componentes.Avatar
 import pt.cadernetadigital.app.ui.componentes.CaixaErro
 import pt.cadernetadigital.app.ui.componentes.Cartao
+import pt.cadernetadigital.app.ui.componentes.LocalDefinicoes
 import pt.cadernetadigital.app.ui.componentes.Chip
 import pt.cadernetadigital.app.ui.componentes.EsqueletoCartoes
 import pt.cadernetadigital.app.ui.dataCurta
@@ -106,9 +107,9 @@ fun AlunoInicioScreen(
                 else -> {
                     // Propostas primeiro: são o que o aluno tem de responder.
                     val propostas = estado.propostas
-                    if (propostas.isNotEmpty()) CartaoPropostas(propostas, aoAceitarProposta, aoRecusarProposta)
+                    if (propostas.isNotEmpty()) CartaoPropostas(propostas, !estado.aGravar, aoAceitarProposta, aoRecusarProposta)
                     // O mesmo aviso repetido (cancelada duas vezes) aparece uma vez só.
-                    estado.avisos.distinctBy { it.tipo to it.inicio }.forEach { CartaoAviso(it, aoPedir, aoFecharAviso) }
+                    estado.avisos.distinctBy { it.tipo to it.inicio }.forEach { CartaoAviso(it, !estado.aGravar, aoPedir, aoFecharAviso) }
 
                     val proxima = estado.proximaAula
                     Surface(
@@ -125,7 +126,7 @@ fun AlunoInicioScreen(
                                 Text("Próxima aula", style = MaterialTheme.typography.labelLarge, color = cor.copy(alpha = 0.9f))
                                 Text(dataEHora(proxima.inicio), style = MaterialTheme.typography.headlineSmall, color = cor)
                                 val n = grupoSeguido(proxima, estado.marcacoes).count { it.inicio >= proxima.inicio }
-                                Text(if (n > 1) "$n aulas seguidas" else "60 min", style = MaterialTheme.typography.bodyMedium, color = cor.copy(alpha = 0.9f))
+                                Text(if (n > 1) "$n aulas seguidas" else "${LocalDefinicoes.current.duracaoAula} min", style = MaterialTheme.typography.bodyMedium, color = cor.copy(alpha = 0.9f))
                             } else {
                                 Text("Próxima aula", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 Text("Não tens aulas marcadas", style = MaterialTheme.typography.titleMedium)
@@ -270,6 +271,7 @@ fun AlunoInicioScreen(
 @Composable
 private fun CartaoPropostas(
     propostas: List<List<Marcacao>>,
+    ativos: Boolean,
     aoAceitar: (Marcacao) -> Unit,
     aoRecusar: (Marcacao) -> Unit,
 ) {
@@ -293,7 +295,7 @@ private fun CartaoPropostas(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
-                        BotoesProposta(aoAceitar = { aoAceitar(m) }, aoRecusar = { aoRecusar(m) })
+                        BotoesProposta(aoAceitar = { aoAceitar(m) }, aoRecusar = { aoRecusar(m) }, ativos)
                     }
                 }
             }
@@ -303,7 +305,7 @@ private fun CartaoPropostas(
 
 /** Uma aula que o instrutor ou a secretaria recusaram ou cancelaram. Sai com Ok. */
 @Composable
-private fun CartaoAviso(aviso: Aviso, aoPedir: () -> Unit, aoFechar: (Aviso) -> Unit) {
+private fun CartaoAviso(aviso: Aviso, ativos: Boolean, aoPedir: () -> Unit, aoFechar: (Aviso) -> Unit) {
     Cartao(Modifier.fillMaxWidth()) {
         Column {
             Text(
@@ -322,17 +324,17 @@ private fun CartaoAviso(aviso: Aviso, aoPedir: () -> Unit, aoFechar: (Aviso) -> 
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(shape = FormaBotao, onClick = aoPedir, modifier = Modifier.weight(1f)) { Text("Pedir outra hora") }
-            TextButton(onClick = { aoFechar(aviso) }) { Text("Ok") }
+            TextButton(onClick = { aoFechar(aviso) }, enabled = ativos) { Text("Ok") }
         }
     }
 }
 
 /** Aceitar e Recusar uma proposta, lado a lado. */
 @Composable
-fun BotoesProposta(aoAceitar: () -> Unit, aoRecusar: () -> Unit) {
+fun BotoesProposta(aoAceitar: () -> Unit, aoRecusar: () -> Unit, ativos: Boolean) {
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Button(shape = FormaBotao, onClick = aoAceitar, modifier = Modifier.weight(1f)) { Text("Aceitar") }
-        OutlinedButton(shape = FormaBotao, onClick = aoRecusar, modifier = Modifier.weight(1f)) { Text("Recusar") }
+        Button(shape = FormaBotao, onClick = aoAceitar, enabled = ativos, modifier = Modifier.weight(1f)) { Text("Aceitar") }
+        OutlinedButton(shape = FormaBotao, onClick = aoRecusar, enabled = ativos, modifier = Modifier.weight(1f)) { Text("Recusar") }
     }
 }
 

@@ -134,10 +134,10 @@ export function maisDias(data, n) {
 const DIAS = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
 const MESES = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
 
-/** "Seg, 30 nov" */
+/** "Seg, 30 nov", com o ano quando não é o atual */
 export function dataCurta(ms) {
   const d = new Date(ms);
-  return `${DIAS[d.getDay()]}, ${d.getDate()} ${MESES[d.getMonth()]}`;
+  return `${DIAS[d.getDay()]}, ${diaEMes(d)}`;
 }
 
 /** "Seg, 30 nov, 10:00" */
@@ -151,8 +151,15 @@ export function nomeDia(data) {
 }
 
 export function diaEMes(data) {
-  return `${data.getDate()} ${MESES[data.getMonth()]}`;
+  const ano = data.getFullYear() === new Date().getFullYear() ? "" : ` ${data.getFullYear()}`;
+  return `${data.getDate()} ${MESES[data.getMonth()]}${ano}`;
 }
+
+/** Último dia em que se pode marcar: as regras aceitam até 2 anos à frente. */
+export const ultimoDia = () => dataIso(maisDias(new Date(), 729));
+
+/** "José" e "jose" ficam iguais, para procurar sem acentos. */
+export const semAcentos = (texto) => String(texto ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 
 /** Texto seguro para pôr no HTML (evita que nomes ou observações sejam interpretados como código). */
 export function esc(texto) {

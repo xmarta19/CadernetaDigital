@@ -49,6 +49,13 @@ service cloud.firestore {
       return get(caminho('convites', meuEmail())).data;
     }
 
+    // Datas até 2 anos para trás ou para a frente: um ano absurdo não se consegue mostrar nem cancelar no painel.
+    function dataPossivel(ms) {
+      return ms is int
+        && ms >= request.time.toMillis() - 730 * 86400000
+        && ms <= request.time.toMillis() + 730 * 86400000;
+    }
+
     // Perfis
 
     match /users/{uid} {
@@ -140,12 +147,16 @@ service cloud.firestore {
               : !('instrutorId' in d));
     }
 
+    // Os códigos de secretarias e admins só o admin os vê: quem tem o código pode ativar a conta.
+    function gereAtivacao() {
+      return temPerfil('admin') || (gestao() && resource.data.role in ['aluno', 'instrutor']);
+    }
+
     match /ativacoes/{codigo} {
-      // Ler uma a uma: a secretaria e o admin, ou quem tem o código e entrou com esse email.
-      allow get: if gestao()
+      // Ler uma a uma: a escola, ou quem tem o código e entrou com esse email.
+      allow get: if gereAtivacao()
         || (autenticado() && request.auth.token.email != null && resource.data.email == meuEmail());
-      // Só a secretaria e o admin veem a lista.
-      allow list: if gestao();
+      allow list: if gereAtivacao();
 
       // A secretaria cria códigos para alunos e instrutores. Só o admin os cria para secretarias e admins.
       allow create: if gestao()
@@ -153,7 +164,7 @@ service cloud.firestore {
         && (temPerfil('admin') || request.resource.data.role in ['aluno', 'instrutor']);
 
       // Apagar: a escola (cancelar o código) ou a própria pessoa, ao criar o perfil no mesmo lote.
-      allow delete: if gestao()
+      allow delete: if gereAtivacao()
         || (autenticado()
           && request.auth.token.email != null
           && resource.data.email == meuEmail()
@@ -239,10 +250,15 @@ service cloud.firestore {
       return !(k in av) || (av[k] is int && av[k] >= 1 && av[k] <= 5);
     }
 
+    // Só os IDs das 12 competências, sem mais nada lá dentro.
+    function soCompetencias(m) {
+      return m.keys().hasOnly(['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12']);
+    }
+
     function avaliacoesValidas(av) {
       return av is map
         && av.size() > 0
-        && av.keys().hasOnly(['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12'])
+        && soCompetencias(av)
         && notaValida(av, '1') && notaValida(av, '2') && notaValida(av, '3')
         && notaValida(av, '4') && notaValida(av, '5') && notaValida(av, '6')
         && notaValida(av, '7') && notaValida(av, '8') && notaValida(av, '9')
@@ -254,7 +270,7 @@ service cloud.firestore {
                                'avaliacoes', 'observacoes', 'criadoEm', 'marcacaoId', 'numeroAulas'])
         && d.id == lessonId
         && d.instrutorId == request.auth.uid
-        && d.data is int
+        && dataPossivel(d.data)
         // Não se regista uma aula que ainda não começou (10 minutos de folga para relógios adiantados).
         && d.data <= request.time.toMillis() + 600000
         && d.criadoEm is int
@@ -262,6 +278,8 @@ service cloud.firestore {
         && d.get('numeroAulas', 1) is int && d.get('numeroAulas', 1) >= 1 && d.get('numeroAulas', 1) <= 3
         && d.duracaoMin is int && d.duracaoMin >= 15 && d.duracaoMin <= 360
         && avaliacoesValidas(d.avaliacoes)
+        // Null numa aula que não veio da agenda.
+        && (d.get('marcacaoId', null) == null || (d.marcacaoId is string && d.marcacaoId.size() <= 200))
         && d.observacoes is string
         && d.observacoes.size() <= 1000;
     }
@@ -278,9 +296,12 @@ service cloud.firestore {
 
       // Só o instrutor do aluno cria a aula. Não há update nem delete:
       // assim as notas não mudam depois de contadas nas estatísticas.
+      // Vai sempre com o resumo e as estatísticas, senão ficava por contar.
       allow create: if temPerfil('instrutor')
         && aulaValida(request.resource.data, lessonId)
-        && utilizador(request.resource.data.alunoId).get('instrutorId', null) == request.auth.uid;
+        && utilizador(request.resource.data.alunoId).get('instrutorId', null) == request.auth.uid
+        && getAfter(caminho('resumos', request.resource.data.alunoId)).data.ultimaAulaId == lessonId
+        && getAfter(caminho('estatisticas', request.auth.uid)).data.ultimaAulaId == lessonId;
     }
 
     // Resumos e estatísticas (o que a secretaria vê, sem notas)
@@ -293,6 +314,11 @@ service cloud.firestore {
 
     function aulaDepois(aulaId) {
       return getAfter(caminho('lessons', aulaId)).data;
+    }
+
+    // A aula mais recente. Uma aula enviada mais tarde, depois de estar sem rede, pode ser mais antiga.
+    function ultimaAulaCerta(data) {
+      return resource != null && resource.data.get('ultimaAula', 0) > data ? resource.data.ultimaAula : data;
     }
 
     match /resumos/{alunoId} {
@@ -313,7 +339,15 @@ service cloud.firestore {
         // Conta mais as aulas desse registo (2 ou 3 se forem aulas seguidas).
         && request.resource.data.aulas == (resource == null ? 0 : resource.data.aulas)
              + aulaDepois(request.resource.data.ultimaAulaId).get('numeroAulas', 1)
-        && request.resource.data.ultimaAula is int
+        && request.resource.data.ultimaAula == ultimaAulaCerta(aulaDepois(request.resource.data.ultimaAulaId).data)
+        && request.resource.data.pronto is bool
+        && request.resource.data.competenciasProntas is int
+        && request.resource.data.competenciasProntas >= 0
+        && request.resource.data.competenciasProntas <= 12;
+
+      // Quando o admin muda as regras do exame, o painel atualiza quem está pronto.
+      allow update: if temPerfil('admin')
+        && soMuda(['pronto', 'competenciasProntas'])
         && request.resource.data.pronto is bool
         && request.resource.data.competenciasProntas is int
         && request.resource.data.competenciasProntas >= 0
@@ -329,6 +363,7 @@ service cloud.firestore {
     function estatisticasCertas(antes, depois) {
       let av = aulaDepois(depois.ultimaAulaId).avaliacoes;
       return depois.keys().hasOnly(['aulas', 'soma', 'contagem', 'ultimaAulaId'])
+        && soCompetencias(depois.soma) && soCompetencias(depois.contagem)
         && aulaCriadaAgora(depois.ultimaAulaId)
         && aulaDepois(depois.ultimaAulaId).instrutorId == request.auth.uid
         && depois.aulas == antes.aulas + aulaDepois(depois.ultimaAulaId).get('numeroAulas', 1)
@@ -356,23 +391,30 @@ service cloud.firestore {
       return request.auth.uid;
     }
 
+    // Os blocos começam sempre à hora certa: uma aula às 10:30 sobrepunha-se às das 10:00 e das 11:00.
+    function horaCertaFutura(inicio) {
+      return dataPossivel(inicio) && inicio % 3600000 == 0 && inicio > request.time.toMillis();
+    }
+
     // O ID é sempre instrutorId_inicio. Duas marcações no mesmo bloco têm o mesmo ID,
     // e como só se pode criar se não existir, nunca há marcações sobrepostas.
+    // A ocupação do bloco tem de ser a desta marcação: nem de uma teórica, nem da proposta que lá estava antes.
     function marcacaoValida(d, id) {
+      let o = getAfter(caminho('ocupacao', id)).data;
       return d.keys().hasOnly(['alunoId', 'instrutorId', 'inicio', 'duracaoMin', 'estado',
-                               'criadaPor', 'criadoEm', 'lessonId', 'exameId', 'expiraEm'])
+                               'criadaPor', 'criadoEm', 'exameId', 'expiraEm'])
         && id == d.instrutorId + '_' + string(d.inicio)
         // Uma proposta caduca antes da aula e no máximo 7 dias depois de feita.
         && (d.estado == 'PROPOSTA'
           ? d.expiraEm is int && d.expiraEm > request.time.toMillis() && d.expiraEm <= d.inicio
             && d.expiraEm <= request.time.toMillis() + 7 * 86400000
           : !('expiraEm' in d))
-        && d.inicio is int
-        && d.inicio > request.time.toMillis()
+        && horaCertaFutura(d.inicio)
         && d.duracaoMin == 60
         && d.criadaPor == eu()
-        && d.criadoEm is int
-        && existsAfter(caminho('ocupacao', id));
+        && dataPossivel(d.criadoEm)
+        && !('teoricaId' in o)
+        && o.get('expiraEm', null) == d.get('expiraEm', null);
     }
 
     function alunoDe(alunoId, instrutorId) {
@@ -387,6 +429,16 @@ service cloud.firestore {
         && e.instrutorId == d.instrutorId
         && d.inicio >= e.inicio
         && d.inicio < e.inicio + e.blocos * 3600000;
+    }
+
+    // A aula que fecha a marcação: criada na mesma escrita, do mesmo aluno e instrutor, e a essa hora.
+    function aulaDaMarcacao(m, aulaId) {
+      let a = aulaDepois(aulaId);
+      return aulaId is string && aulaCriadaAgora(aulaId)
+        && a.alunoId == m.alunoId
+        && a.instrutorId == m.instrutorId
+        && m.inicio >= a.data
+        && m.inicio < a.data + a.get('numeroAulas', 1) * 3600000;
     }
 
     function soMuda(campos) {
@@ -421,6 +473,12 @@ service cloud.firestore {
       );
     }
 
+    // Quem apaga uma marcação liberta o bloco (ou dá-o a uma teórica), senão ficava ocupado para sempre.
+    function blocoLivre(id) {
+      return !existsAfter(caminho('ocupacao', id))
+        || 'teoricaId' in getAfter(caminho('ocupacao', id)).data;
+    }
+
     match /marcacoes/{id} {
       // O instrutor e o aluno da marcação, e a secretaria e o admin.
       allow read: if ativo() && (
@@ -443,7 +501,8 @@ service cloud.firestore {
           && resource.data.alunoId == eu()
           && request.resource.data.estado == 'MARCADA'
           && soMuda(['estado', 'expiraEm'])
-          && !('expiraEm' in request.resource.data))
+          && !('expiraEm' in request.resource.data)
+          && !('expiraEm' in getAfter(caminho('ocupacao', id)).data))
         // Uma proposta caducada dá lugar a uma marcação nova no mesmo bloco.
         || (caducou(resource.data) && podeCriarMarcacao(request.resource.data, id))
         // Registar a aula: só o instrutor, junto com a aula nova.
@@ -452,12 +511,12 @@ service cloud.firestore {
           && resource.data.instrutorId == eu()
           && request.resource.data.estado == 'REALIZADA'
           && soMuda(['estado', 'lessonId'])
-          && existsAfter(caminho('lessons', request.resource.data.lessonId)))
+          && aulaDaMarcacao(resource.data, request.resource.data.lessonId))
       );
 
       // Cancelar ou recusar (aulas já realizadas não se apagam).
       // Os blocos de um exame só saem com o próprio exame, e só pela secretaria ou pelo admin.
-      allow delete: if ativo() && resource.data.estado != 'REALIZADA' && (
+      allow delete: if ativo() && resource.data.estado != 'REALIZADA' && blocoLivre(id) && (
         ('exameId' in resource.data
           ? gestao() && !existsAfter(caminho('exames', resource.data.exameId))
           : (resource.data.instrutorId == eu()
@@ -469,14 +528,16 @@ service cloud.firestore {
     // Avisos: uma aula que saiu da agenda por decisão de outra pessoa.
     // PROPOSTA_RECUSADA é para o instrutor e a secretaria; os outros são para o aluno.
     // Escrito no mesmo lote em que a marcação (o primeiro bloco) é apagada.
-    function avisoValido(d) {
+    // O ID é instrutorId_inicio_criadoEm da marcação: cada marcação só dá um aviso.
+    function avisoValido(d, id) {
       let m = caminho('marcacoes', d.instrutorId + '_' + string(d.inicio));
       return d.keys().hasOnly(['tipo', 'alunoId', 'instrutorId', 'inicio', 'quantas', 'criadoPor', 'criadoEm'])
         && d.inicio is int
         && d.quantas is int && d.quantas >= 1 && d.quantas <= 3
         && d.criadoPor == eu()
-        && d.criadoEm is int
+        && dataPossivel(d.criadoEm)
         && exists(m) && !existsAfter(m)
+        && id == d.instrutorId + '_' + string(d.inicio) + '_' + string(get(m).data.criadoEm)
         && get(m).data.alunoId == d.alunoId
         && !('exameId' in get(m).data)
         && ((d.tipo == 'PROPOSTA_RECUSADA' && get(m).data.estado == 'PROPOSTA' && d.alunoId == eu())
@@ -493,7 +554,8 @@ service cloud.firestore {
         || gestao()
       );
 
-      allow create: if ativo() && avisoValido(request.resource.data);
+      // Update porque um pedido repetido com o mesmo criadoEm dá o mesmo ID, e tem de se poder recusar.
+      allow create, update: if ativo() && avisoValido(request.resource.data, id);
 
       // Quem recebe o aviso fecha-o (Ok). Os do instrutor fecham para ele e para a secretaria.
       allow delete: if ativo() && (resource.data.tipo == 'PROPOSTA_RECUSADA'
@@ -504,26 +566,41 @@ service cloud.firestore {
     // Exames práticos
 
     // O ID é o do primeiro bloco (instrutorId_inicio). Os blocos ocupados são criados no mesmo lote.
+    function blocoDoExame(marcacaoId, exameId) {
+      return getAfter(caminho('marcacoes', marcacaoId)).data.exameId == exameId;
+    }
+
+    // Quem cancela o exame liberta os blocos dele, senão ficavam ocupados sem exame.
+    function exameLiberta(d, id) {
+      return !exameNoBloco(id, id)
+        && (d.blocos < 2 || !exameNoBloco(d.instrutorId + '_' + string(d.inicio + 3600000), id))
+        && (d.blocos < 3 || !exameNoBloco(d.instrutorId + '_' + string(d.inicio + 7200000), id));
+    }
+
+    function exameNoBloco(marcacaoId, exameId) {
+      return existsAfter(caminho('marcacoes', marcacaoId))
+        && getAfter(caminho('marcacoes', marcacaoId)).data.get('exameId', null) == exameId;
+    }
+
     function exameValido(d, id) {
       return d.keys().hasOnly(['alunoId', 'instrutorId', 'tipo', 'inicio', 'blocos', 'criadoPor', 'criadoEm'])
         && d.tipo == 'pratico'
-        && d.inicio is int
-        && d.inicio > request.time.toMillis()
+        && horaCertaFutura(d.inicio)
         && id == d.instrutorId + '_' + string(d.inicio)
         && d.blocos is int && d.blocos >= 1 && d.blocos <= 3
         && d.criadoPor == eu()
         && d.criadoEm is int
         && alunoDe(d.alunoId, d.instrutorId)
-        && existsAfter(caminho('marcacoes', id))
-        && (d.blocos < 2 || existsAfter(caminho('marcacoes', d.instrutorId + '_' + string(d.inicio + 3600000))))
-        && (d.blocos < 3 || existsAfter(caminho('marcacoes', d.instrutorId + '_' + string(d.inicio + 7200000))));
+        && blocoDoExame(id, id)
+        && (d.blocos < 2 || blocoDoExame(d.instrutorId + '_' + string(d.inicio + 3600000), id))
+        && (d.blocos < 3 || blocoDoExame(d.instrutorId + '_' + string(d.inicio + 7200000), id));
     }
 
     // Exame de código: não ocupa a agenda de ninguém. O ID é codigo_alunoId_inicio.
     function exameCodigoValido(d, id) {
       return d.keys().hasOnly(['alunoId', 'tipo', 'inicio', 'criadoPor', 'criadoEm'])
         && d.tipo == 'codigo'
-        && d.inicio is int
+        && dataPossivel(d.inicio)
         && d.inicio > request.time.toMillis()
         && id == 'codigo_' + d.alunoId + '_' + string(d.inicio)
         && d.criadoPor == eu()
@@ -561,16 +638,32 @@ service cloud.firestore {
             && request.resource.data.resultado == (request.resource.data.erradas <= 3 ? 'APROVADO' : 'REPROVADO')));
 
       // Cancelar um exame que ainda não tem resultado.
-      allow delete: if gestao() && !('resultado' in resource.data);
+      allow delete: if gestao() && !('resultado' in resource.data)
+        && (resource.data.tipo == 'codigo' || exameLiberta(resource.data, id));
     }
 
     // Aulas teóricas
 
     // O ID é o do primeiro bloco (instrutorId_inicio). Ocupa a agenda do instrutor que a dá.
+    function blocoDaTeorica(ocupacaoId, teoricaId) {
+      return getAfter(caminho('ocupacao', ocupacaoId)).data.teoricaId == teoricaId;
+    }
+
+    // Quem cancela a teórica liberta os blocos dela.
+    function teoricaLiberta(d, id) {
+      return !teoricaNoBloco(id, id)
+        && (d.blocos < 2 || !teoricaNoBloco(d.instrutorId + '_' + string(d.inicio + 3600000), id))
+        && (d.blocos < 3 || !teoricaNoBloco(d.instrutorId + '_' + string(d.inicio + 7200000), id));
+    }
+
+    function teoricaNoBloco(ocupacaoId, teoricaId) {
+      return existsAfter(caminho('ocupacao', ocupacaoId))
+        && getAfter(caminho('ocupacao', ocupacaoId)).data.get('teoricaId', null) == teoricaId;
+    }
+
     function teoricaValida(d, id) {
       return d.keys().hasOnly(['instrutorId', 'inicio', 'blocos', 'tema', 'sumario', 'presencas', 'criadoPor', 'criadoEm'])
-        && d.inicio is int
-        && d.inicio > request.time.toMillis()
+        && horaCertaFutura(d.inicio)
         && id == d.instrutorId + '_' + string(d.inicio)
         && d.blocos is int && d.blocos >= 1 && d.blocos <= 3
         && textoTeorica(d)
@@ -578,9 +671,9 @@ service cloud.firestore {
         && d.criadoPor == eu()
         && d.criadoEm is int
         && utilizador(d.instrutorId).role == 'instrutor'
-        && existsAfter(caminho('ocupacao', id))
-        && (d.blocos < 2 || existsAfter(caminho('ocupacao', d.instrutorId + '_' + string(d.inicio + 3600000))))
-        && (d.blocos < 3 || existsAfter(caminho('ocupacao', d.instrutorId + '_' + string(d.inicio + 7200000))));
+        && blocoDaTeorica(id, id)
+        && (d.blocos < 2 || blocoDaTeorica(d.instrutorId + '_' + string(d.inicio + 3600000), id))
+        && (d.blocos < 3 || blocoDaTeorica(d.instrutorId + '_' + string(d.inicio + 7200000), id));
     }
 
     function textoTeorica(d) {
@@ -606,7 +699,8 @@ service cloud.firestore {
           || resource.data.inicio <= request.time.toMillis());
 
       // Cancelar uma teórica que ainda não tem presenças.
-      allow delete: if gestao() && resource.data.presencas.size() == 0;
+      allow delete: if gestao() && resource.data.presencas.size() == 0
+        && teoricaLiberta(resource.data, id);
     }
 
     // Um bloco ocupado por uma teórica: a teórica existe no fim da escrita e o bloco está dentro dela.
@@ -657,8 +751,9 @@ service cloud.firestore {
           && getAfter(caminho('marcacoes', id)).data.estado == 'MARCADA')
       );
 
-      allow delete: if ativo() && (
-        ('teoricaId' in resource.data
+      // Se já não existe, deixa passar: senão a marcação que ficou sem ela não se apagava.
+      allow delete: if ativo() && (resource == null
+        || ('teoricaId' in resource.data
           ? gestao() && !existsAfter(caminho('teoricas', resource.data.teoricaId))
           : exists(caminho('marcacoes', id)) && !existsAfter(caminho('marcacoes', id)))
       );

@@ -8,6 +8,8 @@ import pt.cadernetadigital.app.model.MAX_SEGUIDAS
 import pt.cadernetadigital.app.model.MEDIA_MINIMA
 import pt.cadernetadigital.app.model.MIN_AULAS
 import pt.cadernetadigital.app.model.MIN_AVALIACOES
+import pt.cadernetadigital.app.model.MIN_TEORICAS
+import pt.cadernetadigital.app.model.PRAZO_PROPOSTA
 import pt.cadernetadigital.app.model.Perfil
 import pt.cadernetadigital.app.model.Utilizador
 import pt.cadernetadigital.app.notificacoes.Alarme
@@ -60,6 +62,10 @@ class Preferencias(context: Context) {
         putString(DEF_HORARIO, d.horario.entries.joinToString(";") { (dia, h) -> "${dia.value}=${h.abre}-${h.fecha}" })
         putInt(DEF_DURACAO_AULA, d.duracaoAula)
         putInt(DEF_MAX_SEGUIDAS, d.maxSeguidas)
+        putString(DEF_NOME, d.nome)
+        putInt(DEF_MIN_TEORICAS, d.minTeoricas)
+        putBoolean(DEF_TEORICAS_POR_HORA, d.teoricasPorHora)
+        putInt(DEF_PRAZO_PROPOSTA, d.prazoProposta)
     }
 
     /** Últimas definições da escola guardadas, ou as por omissão se ainda não houver. */
@@ -76,6 +82,10 @@ class Preferencias(context: Context) {
             horario = horario,
             duracaoAula = prefs.getInt(DEF_DURACAO_AULA, DURACAO_AULA),
             maxSeguidas = prefs.getInt(DEF_MAX_SEGUIDAS, MAX_SEGUIDAS),
+            nome = prefs.getString(DEF_NOME, null),
+            minTeoricas = prefs.getInt(DEF_MIN_TEORICAS, MIN_TEORICAS),
+            teoricasPorHora = prefs.getBoolean(DEF_TEORICAS_POR_HORA, false),
+            prazoProposta = prefs.getInt(DEF_PRAZO_PROPOSTA, PRAZO_PROPOSTA),
         )
     }
 
@@ -141,6 +151,10 @@ class Preferencias(context: Context) {
         const val DEF_HORARIO = "defHorario"
         const val DEF_DURACAO_AULA = "defDuracaoAula"
         const val DEF_MAX_SEGUIDAS = "defMaxSeguidas"
+        const val DEF_NOME = "defNome"
+        const val DEF_MIN_TEORICAS = "defMinTeoricas"
+        const val DEF_TEORICAS_POR_HORA = "defTeoricasPorHora"
+        const val DEF_PRAZO_PROPOSTA = "defPrazoProposta"
         const val UID = "uid"
         const val NOME = "nome"
         const val PERFIL = "perfil"

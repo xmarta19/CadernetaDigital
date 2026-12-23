@@ -767,6 +767,9 @@ def apagar(db, base):
     e as definições da escola. Sai tudo o resto: aulas, marcações, teóricas, exames, resumos, estatísticas,
     avisos, convites, códigos, os outros perfis e as contas demo-. Voltar a correr o script repõe as contas base.
     """
+    if input("Isto apaga tudo menos o admin e as definições da escola. Escreve 'sim' para continuar: ").strip().lower() != "sim":
+        print("Cancelado.")
+        return
     # Primeiro o admin (criado se não houver), para nunca ficares sem acesso ao painel.
     admin_uid = garantir_admin(db, base)
     ops = [("delete", d.reference, None) for c in DADOS for d in db.collection(c).stream()]

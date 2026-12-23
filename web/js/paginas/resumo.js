@@ -14,7 +14,8 @@ export function paginaResumo(raiz) {
   const domingo = maisDias(new Date(segunda), 7).getTime();
   const daSemana = dados.marcacoes.filter((m) => m.inicio >= segunda && m.inicio < domingo && !m.exameId
     && (m.estado === "MARCADA" || m.estado === "REALIZADA"));
-  const prontos = listaAlunos.filter((a) => resumos.get(a.id)?.pronto);
+  const prontos = listaAlunos.filter((a) => resumos.get(a.id)?.pronto
+    && !praticos().some((e) => e.alunoId === a.id && e.resultado === "APROVADO"));
   const pedidos = gruposDePedidos().map((g) => g[0]);
   const medias = mediasDasEstatisticas(dados.estatisticas);
   const agora = Date.now();
@@ -73,7 +74,8 @@ export function paginaResumo(raiz) {
     tarefas.push(["#teoricas", `Pedir a ${nomeDe(instrutorId)} as presenças de ${n === 1 ? "1 teórica" : `${n} teóricas`}`,
       n === 1 ? `Foi a ${dataCurta(antiga.inicio)}.` : `A mais antiga foi a ${dataCurta(antiga.inicio)}.`]);
   }
-  const proxima = (t) => t.inicio >= domingo && t.inicio < domingo + 7 * DIA_MS;
+  const fimProxima = maisDias(new Date(domingo), 7).getTime();
+  const proxima = (t) => t.inicio >= domingo && t.inicio < fimProxima;
   if (dados.teoricas.length && !dados.teoricas.some(proxima)) {
     tarefas.push(["#teoricas", "Marcar as teóricas da próxima semana", `Ainda não há nenhuma a partir de ${dataCurta(domingo)}.`]);
   }
@@ -83,7 +85,7 @@ export function paginaResumo(raiz) {
 
   raiz.innerHTML = `
     <div class="cabecalho">
-      <div><h1>Resumo da escola</h1><p class="sub">Semana de ${dataCurta(segunda)} a ${dataCurta(domingo - DIA_MS)}</p></div>
+      <div><h1>Resumo da escola</h1><p class="sub">Semana de ${dataCurta(segunda)} a ${dataCurta(maisDias(new Date(domingo), -1).getTime())}</p></div>
     </div>
 
     <section class="cartao">
@@ -97,7 +99,7 @@ export function paginaResumo(raiz) {
     <section class="cartao">
       <h2>Esta semana</h2>
       <dl class="numeros-semana">
-        <div><dt>aulas marcadas</dt><dd>${daSemana.length}</dd></div>
+        <div><dt>${daSemana.length === 1 ? "aula marcada" : "aulas marcadas"}</dt><dd>${daSemana.length}</dd></div>
         <div><dt>alunos com ${instrutores().filter(estaAtivo).length} ${instrutores().filter(estaAtivo).length === 1 ? "instrutor" : "instrutores"}</dt><dd>${listaAlunos.length}</dd></div>
         <div><dt>${prontos.length === 1 ? "pronto" : "prontos"} para exame</dt><dd>${prontos.length}</dd></div>
       </dl>

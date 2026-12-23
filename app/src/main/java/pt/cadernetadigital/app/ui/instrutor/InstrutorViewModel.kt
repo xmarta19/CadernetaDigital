@@ -37,6 +37,7 @@ import pt.cadernetadigital.app.model.MudancasTeorica
 import pt.cadernetadigital.app.model.NomeAluno
 import pt.cadernetadigital.app.model.Marcacao
 import pt.cadernetadigital.app.model.Prontidao
+import pt.cadernetadigital.app.model.RegistoRecusado
 import pt.cadernetadigital.app.model.RespostaProposta
 import pt.cadernetadigital.app.model.Teorica
 import pt.cadernetadigital.app.model.TipoAviso
@@ -46,6 +47,7 @@ import pt.cadernetadigital.app.model.blocosSeguidos
 import pt.cadernetadigital.app.model.grupoSeguido
 import pt.cadernetadigital.app.model.respostasAsPropostas
 import pt.cadernetadigital.app.model.semPropostasCaducadas
+import pt.cadernetadigital.app.ui.esperarMudanca
 import kotlin.time.Duration.Companion.seconds
 
 /** Um aluno do instrutor com as suas aulas e o resultado da regra "pronto para exame". */
@@ -65,16 +67,22 @@ data class InstrutorEstado(
     val exames: List<Exame> = emptyList(),
     /** Aulas teóricas dadas pelo instrutor. */
     val teoricas: List<Teorica> = emptyList(),
+    /** As teóricas ainda não chegaram. */
+    val teoricasACarregar: Boolean = true,
     /** Todos os alunos da escola (só o nome), para as presenças nas teóricas. */
     val nomes: List<NomeAluno> = emptyList(),
     /** Propostas recusadas ou sem resposta, até alguém dar Ok. */
     val respostas: List<RespostaProposta> = emptyList(),
     /** Aulas práticas e teóricas registadas que ainda não chegaram ao Firestore. */
     val pendentes: Int = 0,
+    /** Aulas e presenças que as regras não aceitaram, até o instrutor as enviar outra vez ou apagar. */
+    val recusados: List<RegistoRecusado> = emptyList(),
     /** Aviso quando o Firestore recusa a leitura. */
     val aviso: String? = null,
     /** Mensagem curta depois de uma ação na agenda (marcar, aceitar, cancelar). */
     val mensagem: String? = null,
+    /** Há uma ação na agenda em curso: os botões não aceitam toques. */
+    val aGravar: Boolean = false,
     /** Null com os dados em dia. */
     val copiaLocal: CopiaLocal? = null,
 ) {
@@ -102,14 +110,21 @@ data class InstrutorEstado(
     fun teoricaNoBloco(inicio: Long): Teorica? = teoricas.firstOrNull { inicio in it.blocosOcupados }
 
     /**
-     * Uma marcação conta como registada se já está REALIZADA ou se há uma aula (mesmo pendente) com ela.
+     * Uma marcação conta como registada se já está REALIZADA ou se há uma aula (mesmo pendente ou recusada) com ela.
      * Em aulas seguidas, o registo fica na primeira do grupo e vale para todas.
      */
     fun registada(m: Marcacao): Boolean {
         if (m.estado == EstadoMarcacao.REALIZADA) return true
+        return alunos.any { a -> temRegisto(m, a.aulas) } || recusada(m)
+    }
+
+    /** A aula desta marcação foi registada mas não foi aceite. */
+    fun recusada(m: Marcacao): Boolean = temRegisto(m, recusados.mapNotNull { it.aula })
+
+    private fun temRegisto(m: Marcacao, aulas: List<Aula>): Boolean {
         val grupo = grupoSeguido(m, marcacoes)
         val posicao = grupo.indexOfFirst { it.id == m.id }
-        return alunos.any { a -> a.aulas.any { it.marcacaoId == grupo.first().id && posicao < it.numeroAulas } }
+        return aulas.any { it.marcacaoId == grupo.first().id && posicao < it.numeroAulas }
     }
 }
 
@@ -125,7 +140,8 @@ private data class Extras(
     val dados: Dados,
     val definicoes: DefinicoesEscola,
     val exames: List<Exame>,
-    val teoricas: List<Teorica>,
+    /** Null até chegarem. */
+    val teoricas: List<Teorica>?,
     val nomes: List<NomeAluno>,
     val recusas: List<Aviso>,
 )
@@ -142,14 +158,15 @@ class InstrutorViewModel(private val container: AppContainer) : ViewModel() {
     private val aviso = MutableStateFlow<String?>(null)
     private val mensagem = MutableStateFlow<String?>(null)
     private val exames = MutableStateFlow<List<Exame>>(emptyList())
-    private val teoricas = MutableStateFlow<List<Teorica>>(emptyList())
+    private val aGravar = MutableStateFlow(false)
+    private val teoricas = MutableStateFlow<List<Teorica>?>(null)
     private val nomes = MutableStateFlow<List<NomeAluno>>(emptyList())
     private val recusas = MutableStateFlow<List<Aviso>>(emptyList())
 
     /** As teóricas com as presenças que ainda estão por enviar. */
-    private val teoricasComRegistos = combine(teoricas, container.presencasDao.observar()) { lista, porEnviar ->
-        val mudancas = porEnviar.associate { it.teoricaId to it.paraModelo() }
-        lista.map { t ->
+    private val teoricasComRegistos = combine(teoricas, container.presencasDao.observarDoInstrutor(instrutor?.uid.orEmpty())) { lista, registos ->
+        val mudancas = registos.filter { it.estado == AulaEntity.PENDENTE }.associate { it.teoricaId to it.paraModelo() }
+        lista?.map { t ->
             mudancas[t.id]?.let { m -> t.copy(presencas = m.aplicarA(t.presencas), sumario = m.sumario ?: t.sumario) } ?: t
         }
     }
@@ -173,9 +190,15 @@ class InstrutorViewModel(private val container: AppContainer) : ViewModel() {
         val dadosEDefinicoes = combine(dados, container.definicoes, exames, teoricasComRegistos, combine(nomes, recusas, ::Pair)) { d, def, e, t, (n, r) ->
             Extras(d, def, e, t, n, r)
         }
-        combine(dadosEDefinicoes, container.registos.porEnviar, aviso, mensagem, container.copiaLocal) {
-                (d, definicoes, listaExames, listaTeoricas, listaNomes, listaRecusas), pendentes, textoAviso, textoMensagem, copia ->
-            val porAluno = d.aulas.map { it.paraModelo() }.groupBy { it.alunoId }
+        val porEnviar = combine(
+            container.registos.porEnviar(uid.orEmpty()), container.registos.presencasRecusadas(uid.orEmpty()), ::Pair,
+        )
+        combine(dadosEDefinicoes, porEnviar, aviso, combine(mensagem, aGravar, ::Pair), container.copiaLocal) {
+                (d, definicoes, listaExames, listaTeoricas, listaNomes, listaRecusas), (pendentes, presencasRecusadas),
+                textoAviso, (textoMensagem, gravar), copia ->
+            // As recusadas não contam para o aluno: o servidor não as tem.
+            val (recusadas, aulas) = d.aulas.partition { it.estado == AulaEntity.RECUSADA }
+            val porAluno = aulas.map { it.paraModelo() }.groupBy { it.alunoId }
             InstrutorEstado(
                 instrutor = instrutor,
                 aCarregar = false,
@@ -185,12 +208,15 @@ class InstrutorViewModel(private val container: AppContainer) : ViewModel() {
                 },
                 marcacoes = d.marcacoes,
                 exames = listaExames,
-                teoricas = listaTeoricas,
+                teoricas = listaTeoricas.orEmpty(),
+                teoricasACarregar = listaTeoricas == null,
                 nomes = listaNomes,
                 respostas = respostasAsPropostas(listaRecusas, d.caducadas, System.currentTimeMillis()),
                 pendentes = pendentes,
+                recusados = (recusadas.map { RegistoRecusado(it.id, it.data, it.paraModelo()) } + presencasRecusadas).sortedBy { it.inicio },
                 aviso = textoAviso,
                 mensagem = textoMensagem,
+                aGravar = gravar,
                 copiaLocal = copia,
             )
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), InstrutorEstado(instrutor = instrutor))
@@ -257,6 +283,7 @@ class InstrutorViewModel(private val container: AppContainer) : ViewModel() {
                 container.teoricasFirestore.doInstrutor(uid).collect { teoricas.value = it }
             } catch (e: Exception) {
                 Log.w("Instrutor", "Teóricas", e)
+                teoricas.value = teoricas.value.orEmpty()
             }
         }
         viewModelScope.launch {
@@ -345,7 +372,7 @@ class InstrutorViewModel(private val container: AppContainer) : ViewModel() {
     fun guardarTeorica(id: String, mudancas: MudancasTeorica, total: Int, depois: () -> Unit) {
         viewModelScope.launch {
             if (!mudancas.vazias) {
-                container.registos.guardarPresencas(id, mudancas)
+                container.registos.guardarPresencas(id, instrutor?.uid.orEmpty(), mudancas)
                 mensagem.value = when {
                     mudancas.adicionar.isEmpty() && mudancas.remover.isEmpty() -> "Sumário guardado"
                     total == 1 -> "1 presença guardada"
@@ -356,36 +383,57 @@ class InstrutorViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
+    /** Envia outra vez um registo recusado, com a data que tem ou [comHoraDeAgora]. */
+    fun repetirRecusado(r: RegistoRecusado, comHoraDeAgora: Boolean) {
+        viewModelScope.launch { container.registos.repetir(r, comHoraDeAgora) }
+    }
+
+    fun apagarRecusado(r: RegistoRecusado) {
+        viewModelScope.launch { container.registos.apagarRecusado(r) }
+    }
+
+    /** Uma ação de cada vez: um segundo toque com outra em curso não faz nada. */
     private fun acaoComRede(
         sucesso: String,
         depois: (Boolean) -> Unit = {},
         acao: suspend () -> Unit,
     ) {
+        if (aGravar.value) {
+            depois(false)
+            return
+        }
         if (!container.rede.temInternet()) {
             mensagem.value = "Sem internet. As marcações precisam de rede."
             depois(false)
             return
         }
+        aGravar.value = true
+        val antes = estado.value.run { marcacoes to respostas }
         viewModelScope.launch {
-            val ok = try {
-                if (withTimeoutOrNull(10.seconds) { acao() } == null) {
-                    // Pode ter chegado ao servidor sem a resposta ter voltado.
-                    mensagem.value = "O servidor não respondeu. Vê na agenda se ficou feito."
-                    depois(false)
-                    return@launch
+            try {
+                val ok = try {
+                    if (withTimeoutOrNull(10.seconds) { acao() } == null) {
+                        // Pode ter chegado ao servidor sem a resposta ter voltado.
+                        mensagem.value = "O servidor não respondeu. Vê na agenda se ficou feito."
+                        depois(false)
+                        return@launch
+                    }
+                    true
+                } catch (e: Exception) {
+                    Log.w("Agenda", "Ação falhou", e)
+                    if (generateSequence<Throwable>(e) { it.cause }.any { it is HorarioOcupadoException }) {
+                        mensagem.value = "Esse horário já está ocupado. Escolhe outro."
+                        depois(false)
+                        return@launch
+                    }
+                    false
                 }
-                true
-            } catch (e: Exception) {
-                Log.w("Agenda", "Ação falhou", e)
-                if (generateSequence<Throwable>(e) { it.cause }.any { it is HorarioOcupadoException }) {
-                    mensagem.value = "Esse horário já está ocupado. Escolhe outro."
-                    depois(false)
-                    return@launch
-                }
-                false
+                mensagem.value = if (ok) sucesso else "Não foi possível concluir. Tenta outra vez."
+                depois(ok)
+                if (ok) estado.map { it.marcacoes to it.respostas }.esperarMudanca(antes)
+            } finally {
+                aGravar.value = false
             }
-            mensagem.value = if (ok) sucesso else "Não foi possível concluir. Tenta outra vez."
-            depois(ok)
         }
     }
 

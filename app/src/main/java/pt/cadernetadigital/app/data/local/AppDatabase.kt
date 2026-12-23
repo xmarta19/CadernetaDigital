@@ -10,7 +10,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 /** Base de dados local (Room). Guarda os registos por enviar e a cópia do instrutor para abrir sem rede. */
 @Database(
     entities = [AlunoEntity::class, AulaEntity::class, MarcacaoEntity::class, PresencasEntity::class],
-    version = 6,
+    version = 7,
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -63,9 +63,21 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /** Versão 7: de quem são as presenças por enviar (o ID da teórica é instrutorId_inicio) e se foram aceites. */
+        private val MIGRACAO_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `presencas` ADD COLUMN `instrutorId` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `presencas` ADD COLUMN `estado` TEXT NOT NULL DEFAULT 'PENDENTE'")
+                db.execSQL(
+                    "UPDATE `presencas` SET `instrutorId` = " +
+                        "substr(`teoricaId`, 1, length(rtrim(`teoricaId`, '0123456789')) - 1)",
+                )
+            }
+        }
+
         fun criar(context: Context): AppDatabase =
             Room.databaseBuilder(context, AppDatabase::class.java, "caderneta.db")
-                .addMigrations(MIGRACAO_1_2, MIGRACAO_2_3, MIGRACAO_3_4, MIGRACAO_4_5, MIGRACAO_5_6)
+                .addMigrations(MIGRACAO_1_2, MIGRACAO_2_3, MIGRACAO_3_4, MIGRACAO_4_5, MIGRACAO_5_6, MIGRACAO_6_7)
                 .build()
     }
 }

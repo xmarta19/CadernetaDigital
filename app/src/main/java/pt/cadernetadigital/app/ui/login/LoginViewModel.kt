@@ -83,7 +83,7 @@ class LoginViewModel(private val container: AppContainer) : ViewModel() {
             _estado.update { it.copy(erro = erro, info = null) }
             return
         }
-        if (!container.firebaseConfigurado) return
+        if (!container.firebaseConfigurado || semInternet()) return
         _estado.update { it.copy(aCarregar = true, erro = null, info = null) }
         viewModelScope.launch {
             try {
@@ -124,6 +124,7 @@ class LoginViewModel(private val container: AppContainer) : ViewModel() {
             _estado.update { it.copy(erro = "O Firebase não está configurado (falta o google-services.json).") }
             return
         }
+        if (semInternet()) return
 
         _estado.update { it.copy(aCarregar = true, erro = null, info = null) }
         viewModelScope.launch {
@@ -131,22 +132,30 @@ class LoginViewModel(private val container: AppContainer) : ViewModel() {
                 val conta = autenticar()
                 val anterior = container.preferencias.ultimoUid
                 val utilizador = obterPerfil(conta)
-                // Se entrou outra pessoa sem a anterior ter terminado a sessão, os dados dela não ficam.
-                if (anterior != null && anterior != utilizador.uid) container.apagarDadosLocais()
+                // Se entrou outra pessoa sem a anterior ter terminado a sessão, dela só fica o que está por enviar.
+                if (anterior != null && anterior != utilizador.uid) container.apagarDadosDoAnterior()
 
                 if (utilizador.perfil == Perfil.SECRETARIA || utilizador.perfil == Perfil.ADMIN) {
-                    container.terminarSessao()
+                    container.terminarSessaoEApagarDados()
                     _estado.update { it.copy(aCarregar = false, erro = "Este perfil usa o painel web, não a app. Abre o painel no computador.") }
                 } else {
                     _estado.update { it.copy(aCarregar = false, destino = utilizador.perfil, password = "", codigo = "") }
                 }
             } catch (e: Exception) {
                 Log.w(TAG, "Login falhou", e)
-                // Se o Auth aceitou mas o perfil falhou, não deixa a sessão meio aberta.
-                container.terminarSessao()
+                // Se o Auth aceitou mas o perfil falhou, não deixa a sessão meio aberta. O último utilizador
+                // continua guardado, para se saber de quem são os dados que estão no telemóvel.
+                container.authRepository.sair()
                 _estado.update { it.copy(aCarregar = false, erro = mensagemDeErro(e)) }
             }
         }
+    }
+
+    /** Sem rede avisa logo, em vez de esperar que o Firebase desista. */
+    private fun semInternet(): Boolean {
+        if (container.rede.temInternet()) return false
+        _estado.update { it.copy(erro = SEM_INTERNET, info = null) }
+        return true
     }
 
     /** Mensagem para o utilizador, ou null quando não há nada a dizer (cancelou a escolha de conta). */
@@ -159,7 +168,7 @@ class LoginViewModel(private val container: AppContainer) : ViewModel() {
         is ContaJaExisteException -> "Já existe uma conta com este email e outra password. Se já a ativaste, volta a \"Entrar\"."
         is FirebaseAuthInvalidCredentialsException,
         is FirebaseAuthInvalidUserException -> "Email ou password errados. Confirma os dois e tenta outra vez."
-        is FirebaseNetworkException -> "Sem ligação à internet. Tenta outra vez."
+        is FirebaseNetworkException -> SEM_INTERNET
         is FirebaseTooManyRequestsException -> "Demasiadas tentativas. Espera um pouco e tenta outra vez."
         is SemAcessoException -> "Esta conta não tem acesso. Pede à escola um convite para o teu email."
         is ContaDesativadaException -> AppContainer.MENSAGEM_DESATIVADA
@@ -174,6 +183,7 @@ class LoginViewModel(private val container: AppContainer) : ViewModel() {
 
     companion object {
         private const val TAG = "Login"
+        private const val SEM_INTERNET = "Sem ligação à internet. Tenta outra vez."
 
         val Factory = viewModelFactory {
             initializer {

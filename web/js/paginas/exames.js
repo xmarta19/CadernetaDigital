@@ -1,13 +1,14 @@
-// Exames de código e práticos: marcar, registar o resultado e cancelar. Só a secretaria e o admin.
+// Exames de código e práticos: marcar, registar ou corrigir o resultado e cancelar. Só a secretaria e o admin.
 // O prático ocupa blocos da agenda do instrutor do aluno, que o acompanha. O código não ocupa ninguém.
 import {
-  dados, alunos, nomeDe, avisar, mensagemDeErro, estaAtivo, definicoes, examesPorRegistar,
-  praticos, codigos, numTeoricas, codigoAprovado, ocupados,
+  dados, alunos, nomeDe, avisar, estaAtivo, definicoes, examesPorRegistar,
+  praticos, codigos, numTeoricas, codigoAprovado, ocupados, codigoNaHora, semAcesso,
 } from "../app.js";
 import {
   marcarExame, cancelarExame, registarResultado, marcarExameCodigo, cancelarExameCodigo, registarCodigo,
 } from "../acoes.js";
-import { esc, dataCurta, dataEHora, horasDoDia, inicioDoBloco, lerDia, dataIso, MAX_ERRADAS } from "../util.js";
+import { executar, ligarJanela } from "./comum.js";
+import { esc, dataCurta, dataEHora, horasDoDia, inicioDoBloco, lerDia, dataIso, ultimoDia, MAX_ERRADAS } from "../util.js";
 
 const HORA_MS = 3_600_000;
 const hh = (h) => `${String(h).padStart(2, "0")}:00`;
@@ -18,6 +19,18 @@ export function horarioExame(e) {
   if (eCodigo(e)) return dataEHora(e.inicio);
   const h = new Date(e.inicio).getHours();
   return `${dataCurta(e.inicio)}, ${hh(h)} - ${hh((h + e.blocos) % 24)}`;
+}
+
+export const SEM_INSTRUTOR = "O instrutor está sem acesso.";
+
+/** "10:15" */
+const horaDe = (ms) => dataEHora(ms).split(", ").pop();
+
+/** Mostra em [el] se o aluno tem o exame de código às horas que se estão a marcar. Não impede de marcar. */
+export function avisarCodigo(el, alunoId, inicio, horas) {
+  const codigo = inicio && codigoNaHora(alunoId, inicio, horas);
+  el.hidden = !codigo;
+  if (codigo) el.textContent = `Este aluno tem o exame de código às ${horaDe(codigo.inicio)}.`;
 }
 
 /** Número da tentativa: quantos exames do mesmo tipo o aluno tem até este, incluído. */
@@ -87,15 +100,16 @@ export function paginaExames(raiz, _parametro, estado) {
       <h2 style="padding: 16px 18px 0">Resultados</h2>
       <div class="tabela-caixa">
         <table>
-          <thead><tr><th>Data</th><th>Aluno</th><th>Exame</th><th>Tentativa</th><th>Resultado</th></tr></thead>
+          <thead><tr><th>Data</th><th>Aluno</th><th>Exame</th><th>Tentativa</th><th>Resultado</th><th></th></tr></thead>
           <tbody>
-            ${resultados.length === 0 ? `<tr><td colspan="5" class="nota">Ainda sem resultados.</td></tr>` : resultados.map((e) => `
+            ${resultados.length === 0 ? `<tr><td colspan="6" class="nota">Ainda sem resultados.</td></tr>` : resultados.map((e) => `
               <tr>
                 <td>${esc(dataCurta(e.inicio))}</td>
                 <td>${esc(nomeDe(e.alunoId))}</td>
                 <td>${eCodigo(e) ? "Código" : `Prático, com ${esc(nomeDe(e.instrutorId))}`}</td>
                 <td>${tentativa(e)}.ª</td>
                 <td><span class="chip ${e.resultado === "APROVADO" ? "forte" : "aviso"}">${esc(textoResultado(e))}</span></td>
+                <td class="acao"><button class="botao discreto pequeno" type="button" data-corrigir="${esc(e.id)}">Corrigir</button></td>
               </tr>`).join("")}
           </tbody>
         </table>
@@ -111,7 +125,7 @@ export function paginaExames(raiz, _parametro, estado) {
       if (!e) return;
       const texto = b.dataset.resultado === "APROVADO" ? "aprovado" : "reprovado";
       if (!confirm(`Registar ${nomeDe(e.alunoId)} como ${texto}?`)) return;
-      await executar(() => registarResultado(e.id, b.dataset.resultado), "Resultado registado");
+      await executar(() => registarResultado(e, b.dataset.resultado), "Resultado registado");
     }));
 
   raiz.querySelectorAll("input.erradas").forEach((c) =>
@@ -121,19 +135,97 @@ export function paginaExames(raiz, _parametro, estado) {
     b.addEventListener("click", async () => {
       const e = dados.exames.find((x) => x.id === b.dataset.codigo);
       const campo = raiz.querySelector(`#erradas-${CSS.escape(b.dataset.codigo)}`);
-      const erradas = Number(campo.value);
-      if (!e || campo.value === "" || !Number.isInteger(erradas) || erradas < 0 || erradas > 30) {
-        avisar("Escreve quantas respostas errou, de 0 a 30.");
+      const erradas = lerErradas(campo);
+      if (!e || erradas === null) {
+        avisar(FALTAM_ERRADAS);
         campo.focus();
         return;
       }
       const texto = erradas <= MAX_ERRADAS ? "aprovado" : "reprovado";
       if (!confirm(`${nomeDe(e.alunoId)}: ${erradas} ${erradas === 1 ? "errada" : "erradas"}. Resultado: ${texto}. Registar?`)) return;
-      await executar(() => registarCodigo(e.id, erradas), "Resultado registado");
+      await executar(() => registarCodigo(e, erradas), "Resultado registado");
     }));
 
   raiz.querySelectorAll("[data-cancelar-exame]").forEach((b) =>
     b.addEventListener("click", () => perguntarCancelar(b.dataset.cancelarExame)));
+
+  raiz.querySelectorAll("[data-corrigir]").forEach((b) =>
+    b.addEventListener("click", () => {
+      const e = dados.exames.find((x) => x.id === b.dataset.corrigir);
+      if (e?.resultado) abrirCorrigir(e);
+    }));
+}
+
+const FALTAM_ERRADAS = "Escreve quantas respostas errou, de 0 a 30.";
+
+/** Respostas erradas escritas no campo, ou null se não forem um número de 0 a 30. */
+function lerErradas(campo) {
+  const n = Number(campo.value);
+  return campo.value !== "" && Number.isInteger(n) && n >= 0 && n <= 30 ? n : null;
+}
+
+/** Janela para corrigir um resultado já registado. */
+function abrirCorrigir(e) {
+  const janela = document.createElement("dialog");
+  janela.innerHTML = `
+    <form method="dialog">
+      <h2>Corrigir resultado</h2>
+      <p class="nota">${esc(nomeDe(e.alunoId))}, ${eCodigo(e) ? "código" : "prático"}, ${esc(horarioExame(e))}</p>
+      ${eCodigo(e) ? `
+      <label class="campo">Respostas erradas
+        <input id="cr-valor" type="number" min="0" max="30" step="1" inputmode="numeric" value="${esc(e.erradas)}">
+      </label>` : `
+      <label class="campo">Resultado
+        <select id="cr-valor">
+          ${[["APROVADO", "Aprovado"], ["REPROVADO", "Reprovado"]].map(([v, texto]) => `<option value="${v}" ${v === e.resultado ? "selected" : ""}>${texto}</option>`).join("")}
+        </select>
+      </label>`}
+      <p class="nota" id="cr-info"></p>
+      <p class="erro" id="cr-erro" role="alert" hidden></p>
+      <div class="botoes">
+        <button class="botao secundario" type="button" data-fechar>Cancelar</button>
+        <button class="botao" value="marcar" id="cr-guardar">Guardar</button>
+      </div>
+    </form>`;
+  document.body.appendChild(janela);
+  ligarJanela(janela);
+  const valor = janela.querySelector("#cr-valor");
+  const info = janela.querySelector("#cr-info");
+  const erro = janela.querySelector("#cr-erro");
+  /** O resultado que fica, ou null se faltar o número. */
+  const novo = () => {
+    if (!eCodigo(e)) return valor.value;
+    const erradas = lerErradas(valor);
+    return erradas === null ? null : erradas <= MAX_ERRADAS ? "APROVADO" : "REPROVADO";
+  };
+  const atualizar = () => {
+    const fica = novo();
+    // Sem o código aprovado não se vai ao prático.
+    const semCodigo = eCodigo(e) && fica === "REPROVADO" && temPraticoMarcado(e.alunoId);
+    info.textContent = [
+      eCodigo(e) && fica ? `Fica ${fica === "APROVADO" ? "aprovado" : "reprovado"}.` : "",
+      semCodigo ? "Este aluno tem um exame prático marcado." : "",
+    ].filter(Boolean).join(" ");
+    info.hidden = !info.textContent;
+    info.classList.toggle("atencao", semCodigo);
+    erro.hidden = true;
+  };
+  valor.addEventListener("input", atualizar);
+  atualizar();
+  janela.querySelector("#cr-guardar").addEventListener("click", (ev) => {
+    if (novo()) return;
+    erro.textContent = FALTAM_ERRADAS;
+    erro.hidden = false;
+    ev.preventDefault();
+  });
+  janela.addEventListener("close", async () => {
+    const igual = eCodigo(e) ? lerErradas(valor) === e.erradas : valor.value === e.resultado;
+    if (janela.returnValue === "marcar" && !igual) {
+      await executar(() => (eCodigo(e) ? registarCodigo(e, lerErradas(valor)) : registarResultado(e, valor.value)), "Resultado corrigido");
+    }
+    janela.remove();
+  });
+  janela.showModal();
 }
 
 /** Pede confirmação e cancela o exame (também usado no calendário). */
@@ -148,16 +240,6 @@ export async function perguntarCancelar(exameId) {
   const livres = e.inicio > Date.now() ? ` As horas ficam livres na agenda de ${nomeDe(e.instrutorId)}.` : "";
   if (!confirm(`Cancelar o exame de ${nomeDe(e.alunoId)} (${horarioExame(e)})?${livres}`)) return;
   await executar(() => cancelarExame(e), "Exame cancelado");
-}
-
-async function executar(acao, sucesso) {
-  try {
-    await acao();
-    avisar(sucesso);
-  } catch (e) {
-    console.warn(e);
-    avisar(mensagemDeErro(e));
-  }
 }
 
 /** Horas do dia em que o exame cabe: [blocos] horas seguidas, livres na agenda do instrutor e ainda por vir. */
@@ -189,7 +271,7 @@ function abrirMarcarExame() {
       </label>
       <p class="nota" id="ex-info"></p>
       <div class="campos-linha">
-        <label class="campo">Dia <input id="ex-dia" type="date" min="${dataIso(new Date())}" value="${dataIso(amanha)}"></label>
+        <label class="campo">Dia <input id="ex-dia" type="date" min="${dataIso(new Date())}" max="${ultimoDia()}" value="${dataIso(amanha)}"></label>
         <label class="campo">Duração
           <select id="ex-blocos">
             ${[1, 2, 3].map((n) => `<option value="${n}" ${n === 2 ? "selected" : ""}>${n === 1 ? "1 hora" : `${n} horas`}</option>`).join("")}
@@ -197,13 +279,16 @@ function abrirMarcarExame() {
         </label>
       </div>
       <label class="campo">Hora <select id="ex-hora"></select></label>
-      <p class="nota" id="ex-sem-horas" hidden>O instrutor não tem horas livres seguidas neste dia.</p>`}
+      <p class="nota atencao" id="ex-mesma-hora" hidden></p>
+      <p class="nota" id="ex-sem-horas" hidden></p>
+      <p class="erro" id="ex-erro" role="alert" hidden></p>`}
       <div class="botoes">
-        <button class="botao secundario" value="cancelar">Cancelar</button>
+        <button class="botao secundario" type="button" data-fechar>Cancelar</button>
         ${lista.length ? `<button class="botao" value="marcar" id="ex-marcar">Marcar</button>` : ""}
       </div>
     </form>`;
   document.body.appendChild(janela);
+  ligarJanela(janela);
 
   const campo = (id) => janela.querySelector(id);
   const atualizar = () => {
@@ -218,15 +303,35 @@ function abrirMarcarExame() {
     ].filter(Boolean).join(", ") + ".";
     campo("#ex-info").style.color = pronto ? "" : "var(--laranja-texto)";
     const valor = campo("#ex-dia").value;
-    const horas = valor ? horasLivres(aluno.instrutorId, lerDia(valor), Number(campo("#ex-blocos").value)) : [];
+    const parado = semAcesso(aluno.instrutorId);
+    const horas = valor && !parado ? horasLivres(aluno.instrutorId, lerDia(valor), Number(campo("#ex-blocos").value)) : [];
     const antes = campo("#ex-hora").value;
     campo("#ex-hora").innerHTML = horas.map((h) => `<option value="${h}" ${String(h) === antes ? "selected" : ""}>${hh(h)}</option>`).join("");
+    campo("#ex-sem-horas").textContent = parado ? SEM_INSTRUTOR : "O instrutor não tem horas livres seguidas neste dia.";
     campo("#ex-sem-horas").hidden = horas.length > 0;
+    campo("#ex-erro").hidden = true;
     campo("#ex-marcar").disabled = horas.length === 0;
+    mostrarHora();
+  };
+  const mostrarHora = () => {
+    const hora = campo("#ex-hora").value;
+    avisarCodigo(campo("#ex-mesma-hora"), campo("#ex-aluno").value,
+      hora === "" ? null : inicioDoBloco(lerDia(campo("#ex-dia").value), Number(hora)), Number(campo("#ex-blocos").value));
   };
   if (lista.length) {
     ["#ex-aluno", "#ex-dia", "#ex-blocos"].forEach((id) => campo(id).addEventListener("change", atualizar));
+    campo("#ex-hora").addEventListener("change", mostrarHora);
     atualizar();
+    // Com a janela aberta, outra pessoa pode ter marcado um exame a este aluno ou desativado o instrutor.
+    campo("#ex-marcar").addEventListener("click", (ev) => {
+      const id = campo("#ex-aluno").value;
+      const { instrutorId } = lista.find((a) => a.id === id);
+      const erro = semAcesso(instrutorId) ? SEM_INSTRUTOR
+        : temPraticoMarcado(id) || aprovado(id) ? "Este aluno já tem um exame marcado." : "";
+      campo("#ex-erro").textContent = erro;
+      campo("#ex-erro").hidden = !erro;
+      if (erro) ev.preventDefault();
+    });
   }
 
   janela.addEventListener("close", async () => {
@@ -258,16 +363,18 @@ function abrirMarcarCodigo() {
       </label>
       <p class="nota" id="co-info"></p>
       <div class="campos-linha">
-        <label class="campo">Dia <input id="co-dia" type="date" min="${dataIso(new Date())}" value="${dataIso(amanha)}"></label>
+        <label class="campo">Dia <input id="co-dia" type="date" min="${dataIso(new Date())}" max="${ultimoDia()}" value="${dataIso(amanha)}"></label>
         <label class="campo">Hora <input id="co-hora" type="time" step="900" value="10:00"></label>
       </div>
+      <p class="nota atencao" id="co-mesma-hora" hidden></p>
       <p class="erro" id="co-erro" role="alert" hidden></p>`}
       <div class="botoes">
-        <button class="botao secundario" value="cancelar">Cancelar</button>
+        <button class="botao secundario" type="button" data-fechar>Cancelar</button>
         ${lista.length ? `<button class="botao" value="marcar" id="co-marcar">Marcar</button>` : ""}
       </div>
     </form>`;
   document.body.appendChild(janela);
+  ligarJanela(janela);
 
   const campo = (id) => janela.querySelector(id);
   const inicioEscolhido = () => {
@@ -285,15 +392,22 @@ function abrirMarcarCodigo() {
       anteriores ? `${anteriores + 1}.ª tentativa` : null,
     ].filter(Boolean).join(", ") + ".";
     campo("#co-info").style.color = feitas >= minimo ? "" : "var(--laranja-texto)";
+    const inicio = campo("#co-dia").value && campo("#co-hora").value ? inicioEscolhido() : NaN;
+    const aula = dados.marcacoes.find((m) => m.alunoId === aluno.id && m.inicio < inicio + HORA_MS && m.inicio + HORA_MS > inicio);
+    campo("#co-mesma-hora").hidden = !aula;
+    if (aula) campo("#co-mesma-hora").textContent = `Este aluno tem ${aula.exameId ? "exame prático" : aula.estado === "MARCADA" ? "aula" : "uma aula por confirmar"} às ${horaDe(aula.inicio)}.`;
   };
   if (lista.length) {
-    campo("#co-aluno").addEventListener("change", atualizar);
+    ["#co-aluno", "#co-dia", "#co-hora"].forEach((id) => campo(id).addEventListener("change", atualizar));
     atualizar();
     campo("#co-marcar").addEventListener("click", (ev) => {
-      const ok = campo("#co-dia").value && campo("#co-hora").value && inicioEscolhido() > Date.now();
-      campo("#co-erro").textContent = ok ? "" : "Escolhe um dia e uma hora que ainda não passaram.";
-      campo("#co-erro").hidden = ok;
-      if (!ok) ev.preventDefault();
+      const id = campo("#co-aluno").value;
+      const erro = !(campo("#co-dia").value && campo("#co-hora").value && inicioEscolhido() > Date.now())
+        ? "Escolhe um dia e uma hora que ainda não passaram."
+        : temCodigoMarcado(id) || codigoAprovado(id) ? "Este aluno já tem um exame marcado." : "";
+      campo("#co-erro").textContent = erro;
+      campo("#co-erro").hidden = !erro;
+      if (erro) ev.preventDefault();
     });
   }
 

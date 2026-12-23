@@ -32,6 +32,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import pt.cadernetadigital.app.model.HorarioEscola
+import pt.cadernetadigital.app.model.codigoNaHora
 import pt.cadernetadigital.app.ui.componentes.BarraTopo
 import pt.cadernetadigital.app.ui.componentes.EscolhaSeguidas
 import pt.cadernetadigital.app.ui.componentes.blocosParaMarcar
@@ -39,6 +40,7 @@ import pt.cadernetadigital.app.ui.componentes.FaixaDias
 import pt.cadernetadigital.app.ui.componentes.GrelhaBlocos
 import pt.cadernetadigital.app.ui.componentes.diaCurto
 import pt.cadernetadigital.app.ui.dataEHora
+import pt.cadernetadigital.app.ui.hora
 import java.time.Instant
 import java.time.LocalDate
 
@@ -124,6 +126,14 @@ fun MarcarAulaScreen(
                     else "Escolhe o aluno e o horário",
                     style = MaterialTheme.typography.titleSmall,
                 )
+                val aluno = alunoId
+                if (aluno != null && escolhido != null) codigoNaHora(estado.exames, aluno, escolhido, quantas)?.let {
+                    Text(
+                        "Este aluno tem o exame de código às ${hora(it.inicio)}.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.tertiary,
+                    )
+                }
                 Button(
                     shape = FormaBotao,
                     onClick = {
@@ -136,7 +146,7 @@ fun MarcarAulaScreen(
                             }
                         }
                     },
-                    enabled = alunoId != null && escolhido != null && !aMarcar && estado.copiaLocal == null,
+                    enabled = alunoId != null && escolhido != null && !aMarcar && !estado.aGravar && estado.copiaLocal == null,
                     modifier = Modifier.fillMaxWidth().height(54.dp),
                 ) {
                     if (aMarcar) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.5.dp)

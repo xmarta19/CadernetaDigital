@@ -14,7 +14,7 @@ export function paginaInstrutores(raiz) {
   raiz.innerHTML = `
     <div class="cabecalho"><div><h1>Instrutores</h1></div></div>
     ${instrutores().length === 0 ? `<p class="nota">Ainda não há instrutores.</p>` : ""}
-    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 20px">
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(360px, 100%), 1fr)); gap: 20px">
       ${instrutores().map((i) => {
         const est = dados.estatisticas.find((e) => e.id === i.id);
         const medias = mediasDasEstatisticas(est ? [est] : []);
@@ -27,7 +27,7 @@ export function paginaInstrutores(raiz) {
         return `<section class="cartao ${estaAtivo(i) ? "" : "desativado"}" style="display: flex; flex-direction: column; gap: 16px">
           <div style="display: flex; align-items: center; gap: 12px">
             <span class="avatar" style="width: 48px; height: 48px">${esc(iniciais(i.nome))}</span>
-            <div style="flex: 1"><h2>${esc(i.nome)}</h2><span class="nota">${seus.length} ${seus.length === 1 ? "aluno" : "alunos"}${estaAtivo(i) ? "" : " - sem acesso"}</span></div>
+            <div style="flex: 1; min-width: 0"><h2>${esc(i.nome)}</h2><span class="nota">${seus.length} ${seus.length === 1 ? "aluno" : "alunos"}${estaAtivo(i) ? "" : " - sem acesso"}</span></div>
             ${botaoAcesso(i)}
           </div>
           <div>
@@ -37,7 +37,7 @@ export function paginaInstrutores(raiz) {
             <div class="barra"><div class="valor" style="width: ${Math.min(ocupacao, 100)}%"></div></div>
           </div>
           <div class="grelha-numeros" style="grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px">
-            <div class="numero"><span>Aulas registadas</span><strong style="font-size: 22px">${est?.aulas ?? 0}</strong></div>
+            <div class="numero"><span>Aulas registadas</span><strong style="font-size: 22px">${esc(est?.aulas ?? 0)}</strong></div>
             <div class="numero"><span>Média dos alunos</span><strong style="font-size: 22px">${formatarMedia(mediaGeral)}</strong></div>
             <div class="numero" style="grid-column: 1 / -1"><span>Mais fracas</span><small>${fracas.map((c) => `${esc(c.nome)} ${formatarMedia(medias[c.id])}`).join(" · ") || "-"}</small></div>
           </div>
@@ -47,8 +47,8 @@ export function paginaInstrutores(raiz) {
               const e = estadoDoAluno(r, a.id);
               const nome = eAdmin() ? `<a href="#aluno/${esc(a.id)}">${esc(a.nome)}</a>` : esc(a.nome);
               return `<div style="display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border: 1px solid var(--contorno); border-radius: 12px">
-                <span>${nome}</span>
-                <span style="display: flex; gap: 10px; align-items: center"><span class="nota">${r?.aulas ?? 0} / ${MIN_AULAS}</span><span class="chip ${e.tipo}">${esc(e.texto)}</span></span>
+                <span style="min-width: 0; overflow-wrap: anywhere">${nome}</span>
+                <span style="display: flex; gap: 10px; align-items: center; flex-shrink: 0"><span class="nota">${esc(r?.aulas ?? 0)} / ${MIN_AULAS}</span><span class="chip ${e.tipo}">${esc(e.texto)}</span></span>
               </div>`;
             }).join("")}
           </div>

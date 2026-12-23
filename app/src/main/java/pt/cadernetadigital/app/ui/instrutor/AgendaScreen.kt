@@ -8,6 +8,7 @@ import pt.cadernetadigital.app.ui.theme.coresAcaoPrincipal
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -37,6 +38,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
@@ -74,14 +77,10 @@ fun AgendaScreen(
     aoAbrirTeorica: (String) -> Unit,
     aoProporOutra: (RespostaProposta) -> Unit,
     aoFecharResposta: (RespostaProposta) -> Unit,
+    aoVerRecusados: () -> Unit,
 ) {
     val hoje = LocalDate.now(HorarioEscola.ZONA)
     val horario = LocalDefinicoes.current.horario
-    val dias = HorarioEscola.proximosDiasAbertos(hoje, 6, horario)
-    var diaEscolhido by rememberSaveable { mutableLongStateOf(dias.first().toEpochDay()) }
-    // Se o dia guardado já passou (app aberta de um dia para o outro), volta a hoje.
-    // Um pedido pode abrir um dia mais à frente do que a faixa.
-    val dia = LocalDate.ofEpochDay(diaEscolhido).takeIf { it >= hoje } ?: dias.first()
     // Atualiza a hora a cada 30 segundos, para o botão "Registar aula" aparecer quando a aula começa.
     val agora by produceState(System.currentTimeMillis()) {
         while (true) {
@@ -89,13 +88,30 @@ fun AgendaScreen(
             value = System.currentTimeMillis()
         }
     }
+    fun diaDe(inicio: Long) = Instant.ofEpochMilli(inicio).atZone(HorarioEscola.ZONA).toLocalDate()
+    val dias = HorarioEscola.diasDaAgenda(
+        hoje, 6, horario,
+        comAulas = (estado.marcacoes.map { it.inicio } + estado.teoricas.map { it.inicio }).map(::diaDe).toSet(),
+        porRegistar = estado.marcacoes
+            .filter { it.inicio <= agora && it.estado == EstadoMarcacao.MARCADA && it.exameId == null && !estado.registada(it) }
+            .map { diaDe(it.inicio) }.toSet(),
+    )
+    val primeiroDia = dias.firstOrNull { it >= hoje } ?: hoje
+    var diaEscolhido by rememberSaveable { mutableLongStateOf(primeiroDia.toEpochDay()) }
+    // Se o dia guardado já passou (app aberta de um dia para o outro), volta a hoje.
+    // Um pedido pode abrir um dia mais à frente do que a faixa.
+    val dia = LocalDate.ofEpochDay(diaEscolhido).takeIf { it >= hoje || it in dias } ?: primeiroDia
     val porInicio = estado.marcacoes.associateBy { it.inicio }
     // A próxima aula marcada ainda por registar (pode já ter começado há menos de 1 hora).
     val aSeguir = estado.marcacoes
         .filter { it.estado == EstadoMarcacao.MARCADA && it.exameId == null && !estado.registada(it) && it.inicio + 3_600_000 > agora }
         .minByOrNull { it.inicio }?.id
 
-    Column(Modifier.fillMaxSize()) {
+    // Com o ecrã rodado não cabe a agenda por baixo do cabeçalho: rola tudo junto.
+    val posicao = rememberScrollState()
+    val rodado = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() } < 480.dp
+
+    Column(Modifier.fillMaxSize().then(if (rodado) Modifier.verticalScroll(posicao) else Modifier)) {
         Row(
             Modifier
                 .fillMaxWidth()
@@ -129,10 +145,10 @@ fun AgendaScreen(
         ) {
             FaixaDias(dias, dia, aoEscolher = { diaEscolhido = it.toEpochDay() }, comAviso = diasComPedidos)
         }
-        Column(Modifier.padding(top = 10.dp)) { AvisosSincronizacao(estado) }
+        Column(Modifier.padding(top = 10.dp)) { AvisosSincronizacao(estado, aoVerRecusados) }
 
         Column(
-            Modifier.verticalScroll(rememberScrollState()).padding(16.dp),
+            (if (rodado) Modifier else Modifier.verticalScroll(posicao)).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             if (pedidos.isNotEmpty()) {
@@ -244,8 +260,8 @@ private fun CartaoPedidos(
                             )
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(shape = FormaBotao, onClick = { aoAceitar(m) }, modifier = Modifier.weight(1f)) { Text("Aceitar") }
-                            OutlinedButton(shape = FormaBotao, onClick = { aoCancelar(m) }, modifier = Modifier.weight(1f)) { Text("Recusar") }
+                            Button(shape = FormaBotao, onClick = { aoAceitar(m) }, enabled = !estado.aGravar, modifier = Modifier.weight(1f)) { Text("Aceitar") }
+                            OutlinedButton(shape = FormaBotao, onClick = { aoCancelar(m) }, enabled = !estado.aGravar, modifier = Modifier.weight(1f)) { Text("Recusar") }
                         }
                     }
                 }
@@ -287,7 +303,7 @@ private fun CartaoRespostas(
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(shape = FormaBotao, onClick = { aoProporOutra(r) }, modifier = Modifier.weight(1f)) { Text("Propor outra") }
-                        OutlinedButton(shape = FormaBotao, onClick = { aoFechar(r) }, modifier = Modifier.weight(1f)) { Text("Ok") }
+                        OutlinedButton(shape = FormaBotao, onClick = { aoFechar(r) }, enabled = !estado.aGravar, modifier = Modifier.weight(1f)) { Text("Ok") }
                     }
                 }
             }
@@ -385,6 +401,7 @@ private fun CartaoMarcacao(
 ) {
     val nome = estado.nomeDoAluno(m.alunoId)
     val registada = estado.registada(m)
+    val recusada = estado.recusada(m)
     val pedido = m.estado == EstadoMarcacao.PEDIDA
     val proposta = m.estado == EstadoMarcacao.PROPOSTA
     // Aulas seguidas: só a primeira do grupo tem botões; as outras dizem que continuam.
@@ -399,7 +416,7 @@ private fun CartaoMarcacao(
             if (aSeguir) 2.dp else 1.dp,
             if (aSeguir) MaterialTheme.colorScheme.primary else Contorno,
         ),
-        modifier = Modifier.fillMaxWidth().alpha(if (registada) 0.7f else 1f),
+        modifier = Modifier.fillMaxWidth().alpha(if (registada && !recusada) 0.7f else 1f),
     ) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -412,27 +429,35 @@ private fun CartaoMarcacao(
                         Text("A seguir", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                     }
                     Text(nome, style = MaterialTheme.typography.titleMedium)
-                    when {
-                        continuacao -> Text("${posicao + 1}.ª de ${grupo.size} aulas seguidas", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        registada -> Text("Aula registada", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        pedido -> Text("Pedido do aluno", style = MaterialTheme.typography.bodySmall, color = LaranjaTexto)
-                        proposta -> Text(
-                            if (grupo.size > 1) "À espera do aluno, ${grupo.size} aulas" else "À espera do aluno",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
-                        grupo.size > 1 -> Text("${grupo.size} aulas seguidas", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        !comecou -> Text("Marcada", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    val hora = Instant.ofEpochMilli(m.inicio).atZone(HorarioEscola.ZONA).hour
+                    Text(
+                        if (continuacao) "${posicao + 1}.ª de ${grupo.size} aulas seguidas"
+                        else "%02d:00 - %02d:00, ".format(hora, (hora + grupo.size) % 24) +
+                            if (grupo.size > 1) "${grupo.size} aulas seguidas" else "1 aula",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    if (!continuacao) {
+                        val (texto, cor) = when {
+                            recusada -> "Não foi aceite" to LaranjaTexto
+                            registada -> "Aula registada" to MaterialTheme.colorScheme.onSurfaceVariant
+                            pedido -> "Pedido do aluno" to LaranjaTexto
+                            proposta -> "À espera do aluno" to MaterialTheme.colorScheme.primary
+                            comecou -> "Por registar" to LaranjaTexto
+                            else -> "Marcada" to MaterialTheme.colorScheme.onSurfaceVariant
+                        }
+                        Text(texto, style = MaterialTheme.typography.bodySmall, color = cor)
                     }
                 }
                 when {
+                    recusada -> Unit
                     registada -> Icon(
                         painterResource(R.drawable.ic_certo),
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.primary,
                     )
                     continuacao -> Unit
-                    !pedido -> IconButton(onClick = { aoCancelar(m) }) {
+                    !pedido -> IconButton(onClick = { aoCancelar(m) }, enabled = !estado.aGravar) {
                         Icon(
                             painterResource(R.drawable.ic_fechar),
                             contentDescription = if (proposta) "Cancelar proposta" else "Cancelar marcação",
@@ -441,15 +466,17 @@ private fun CartaoMarcacao(
                     }
                 }
             }
+            // Margem mais curta: com letra grande, "Registar aula" fica numa linha.
+            val margem = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
             when {
                 registada || continuacao || proposta || (!pedido && !comecou) -> Unit
                 pedido -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(shape = FormaBotao, onClick = { aoAceitar(m) }, modifier = Modifier.weight(1f)) { Text("Aceitar") }
-                    OutlinedButton(shape = FormaBotao, onClick = { aoCancelar(m) }, modifier = Modifier.weight(1f)) { Text("Recusar") }
+                    Button(shape = FormaBotao, onClick = { aoAceitar(m) }, enabled = !estado.aGravar, modifier = Modifier.weight(1f)) { Text("Aceitar") }
+                    OutlinedButton(shape = FormaBotao, onClick = { aoCancelar(m) }, enabled = !estado.aGravar, modifier = Modifier.weight(1f)) { Text("Recusar") }
                 }
                 else -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(shape = FormaBotao, onClick = { aoAbrirFicha(m.alunoId) }, modifier = Modifier.weight(1f)) { Text("Ver ficha") }
-                    Button(shape = FormaBotao, colors = coresAcaoPrincipal(), onClick = { aoRegistar(m) }, modifier = Modifier.weight(1f)) { Text("Registar aula") }
+                    OutlinedButton(shape = FormaBotao, onClick = { aoAbrirFicha(m.alunoId) }, contentPadding = margem, modifier = Modifier.weight(1f)) { Text("Ver ficha", maxLines = 1) }
+                    Button(shape = FormaBotao, colors = coresAcaoPrincipal(), onClick = { aoRegistar(m) }, contentPadding = margem, modifier = Modifier.weight(1f)) { Text("Registar aula", maxLines = 1) }
                 }
             }
         }

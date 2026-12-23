@@ -2,5 +2,34 @@
   "firestore": {
     "rules": "firestore.rules",
     "indexes": "firestore.indexes.json"
+  },
+  "hosting": {
+    "public": "web",
+    "ignore": ["servir.py", "js/firebase-config.example.js", "**/__pycache__/**", "**/.*"],
+    "headers": [
+      {
+        "source": "**",
+        "headers": [
+          { "key": "Cache-Control", "value": "no-cache" },
+          { "key": "X-Content-Type-Options", "value": "nosniff" }
+        ]
+      },
+      {
+        "source": "/",
+        "headers": [{ "key": "X-Frame-Options", "value": "DENY" }]
+      },
+      {
+        "source": "/index.html",
+        "headers": [{ "key": "X-Frame-Options", "value": "DENY" }]
+      }
+    ]
+  },
+  "emulators": {
+    "firestore": {
+      "port": 8085
+    },
+    "ui": {
+      "enabled": false
+    }
   }
 }

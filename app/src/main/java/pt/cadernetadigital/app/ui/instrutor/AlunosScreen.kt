@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -35,11 +36,11 @@ import pt.cadernetadigital.app.ui.theme.LaranjaClaro
 import pt.cadernetadigital.app.ui.theme.LaranjaTexto
 
 @Composable
-fun AlunosScreen(estado: InstrutorEstado, aoAbrirAluno: (String) -> Unit) {
+fun AlunosScreen(estado: InstrutorEstado, aoAbrirAluno: (String) -> Unit, aoVerRecusados: () -> Unit) {
     Column(Modifier.fillMaxSize()) {
         BarraTopo("Alunos")
-        if (estado.pendentes > 0 || estado.aviso != null) Spacer(Modifier.height(10.dp))
-        AvisosSincronizacao(estado)
+        if (estado.pendentes > 0 || estado.recusados.isNotEmpty() || estado.aviso != null) Spacer(Modifier.height(10.dp))
+        AvisosSincronizacao(estado, aoVerRecusados)
         when {
             estado.aCarregar -> Box(Modifier.padding(16.dp)) { EsqueletoCartoes(3) }
             estado.alunos.isEmpty() -> Text(
@@ -60,10 +61,30 @@ fun AlunosScreen(estado: InstrutorEstado, aoAbrirAluno: (String) -> Unit) {
     }
 }
 
-/** Aulas por sincronizar (âmbar) e aviso se o Firestore recusar a leitura. */
+/** Aulas não aceites e por sincronizar (âmbar) e aviso se o Firestore recusar a leitura. */
 @Composable
-fun AvisosSincronizacao(estado: InstrutorEstado) {
+fun AvisosSincronizacao(estado: InstrutorEstado, aoVerRecusados: () -> Unit) {
     Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (estado.recusados.isNotEmpty()) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(MaterialTheme.shapes.small)
+                    .background(LaranjaClaro)
+                    .clickable(role = Role.Button, onClickLabel = "Ver aulas não aceites", onClick = aoVerRecusados)
+                    .heightIn(min = 48.dp)
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+            ) {
+                Text(
+                    if (estado.recusados.size == 1) "1 aula não foi aceite" else "${estado.recusados.size} aulas não foram aceites",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = LaranjaTexto,
+                    modifier = Modifier.weight(1f),
+                )
+                Text("Ver", style = MaterialTheme.typography.labelLarge, color = LaranjaTexto)
+            }
+        }
         if (estado.pendentes > 0) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -99,7 +120,8 @@ private fun CartaoAluno(item: AlunoComAulas, aoAbrir: () -> Unit) {
             Column(Modifier.weight(1f)) {
                 Text(item.aluno.nome, style = MaterialTheme.typography.titleMedium)
                 Text(
-                    if (ultima != null) "Última aula: ${dataCurta(ultima)}" else "Ainda sem aulas",
+                    // Com letra grande a data passa inteira para a linha de baixo.
+                    if (ultima != null) "Última aula: ${dataCurta(ultima).replace(' ', '\u00A0')}" else "Ainda sem aulas",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

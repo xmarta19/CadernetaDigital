@@ -28,16 +28,16 @@ class ExamesFirestore(private val db: FirebaseFirestore) {
             .ouvir { docs -> docs.mapNotNull(::paraExame).sortedBy { it.inicio } }.dados()
 
     private fun paraExame(doc: DocumentSnapshot): Exame? {
-        val tipo = if (doc.getString("tipo") == "codigo") TipoExame.CODIGO else TipoExame.PRATICO
+        val tipo = if (doc.texto("tipo") == "codigo") TipoExame.CODIGO else TipoExame.PRATICO
         return Exame(
             id = doc.id,
-            alunoId = doc.getString("alunoId") ?: return null,
-            instrutorId = doc.getString("instrutorId") ?: if (tipo == TipoExame.PRATICO) return null else null,
-            inicio = doc.getLong("inicio") ?: return null,
-            blocos = doc.getLong("blocos")?.toInt() ?: 1,
-            resultado = doc.getString("resultado")?.let { r -> ResultadoExame.entries.firstOrNull { it.name == r } },
+            alunoId = doc.texto("alunoId") ?: return null,
+            instrutorId = doc.texto("instrutorId") ?: if (tipo == TipoExame.PRATICO) return null else null,
+            inicio = doc.numero("inicio") ?: return null,
+            blocos = doc.inteiro("blocos")?.coerceIn(1, 3) ?: 1,
+            resultado = doc.texto("resultado")?.let { r -> ResultadoExame.entries.firstOrNull { it.name == r } },
             tipo = tipo,
-            erradas = doc.getLong("erradas")?.toInt(),
+            erradas = doc.inteiro("erradas"),
         )
     }
 }

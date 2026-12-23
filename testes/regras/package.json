@@ -1,0 +1,12 @@
+{
+  "name": "testes-regras",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "firebase emulators:exec --only firestore --project demo-caderneta --config ../../firebase.json \"node --test --test-reporter=spec\""
+  },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "^6.0.0",
+    "firebase": "^13.5.1"
+  }
+}

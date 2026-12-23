@@ -35,7 +35,7 @@ class TeoricasFirestore(private val db: FirebaseFirestore) {
     /** Nomes de todos os alunos da escola (só o nome e se estão ativos). */
     fun nomesDosAlunos(): Flow<List<NomeAluno>> = db.collection("nomes").ouvir { docs ->
         docs.mapNotNull { d ->
-            NomeAluno(d.id, d.getString("nome") ?: return@mapNotNull null, d.getBoolean("ativo") != false)
+            NomeAluno(d.id, d.texto("nome") ?: return@mapNotNull null, d.simNao("ativo") != false)
         }.sortedBy { it.nome }
     }.dados()
 
@@ -62,11 +62,11 @@ class TeoricasFirestore(private val db: FirebaseFirestore) {
 
     private fun paraTeorica(doc: DocumentSnapshot): Teorica? = Teorica(
         id = doc.id,
-        instrutorId = doc.getString("instrutorId") ?: return null,
-        inicio = doc.getLong("inicio") ?: return null,
-        blocos = doc.getLong("blocos")?.toInt() ?: 1,
-        tema = doc.getString("tema").orEmpty(),
-        sumario = doc.getString("sumario").orEmpty(),
+        instrutorId = doc.texto("instrutorId") ?: return null,
+        inicio = doc.numero("inicio") ?: return null,
+        blocos = doc.inteiro("blocos")?.coerceIn(1, 3) ?: 1,
+        tema = doc.texto("tema").orEmpty(),
+        sumario = doc.texto("sumario").orEmpty(),
         presencas = (doc.get("presencas") as? List<*>)?.filterIsInstance<String>().orEmpty(),
     )
 }

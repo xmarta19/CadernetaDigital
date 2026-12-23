@@ -1,6 +1,6 @@
 // Lista de alunos com o resumo de cada um (aulas, última e próxima aula, estado). Sem notas.
 import { dados, alunos, instrutores, nomeDe, eAdmin, desenhar, estaAtivo, definicoes } from "../app.js";
-import { esc, dataCurta, dataEHora } from "../util.js";
+import { esc, dataCurta, dataEHora, semAcentos } from "../util.js";
 import { estadoDoAluno, botaoAcesso, ligarBotoesAcesso } from "./comum.js";
 
 export function paginaAlunos(raiz, _parametro, estado) {
@@ -8,10 +8,10 @@ export function paginaAlunos(raiz, _parametro, estado) {
   estado.instrutor ??= "";
   const resumos = new Map(dados.resumos.map((r) => [r.id, r]));
   const agora = Date.now();
-  const texto = estado.filtro.trim().toLowerCase();
+  const texto = semAcentos(estado.filtro.trim());
   const lista = alunos()
     .filter((a) => !estado.instrutor || a.instrutorId === estado.instrutor)
-    .filter((a) => !texto || a.nome.toLowerCase().includes(texto));
+    .filter((a) => !texto || semAcentos(a.nome).includes(texto));
 
   raiz.innerHTML = `
     <div class="cabecalho">
@@ -40,12 +40,12 @@ export function paginaAlunos(raiz, _parametro, estado) {
               const proxima = dados.marcacoes
                 .filter((m) => m.alunoId === a.id && m.inicio > agora && m.estado === "MARCADA" && !m.exameId)
                 .sort((x, y) => x.inicio - y.inicio)[0];
-              const e = estaAtivo(a) ? estadoDoAluno(r, a.id) : { texto: "Sem acesso", tipo: "aviso" };
+              const e = estadoDoAluno(r, a.id);
               const nome = eAdmin() ? `<a href="#aluno/${esc(a.id)}">${esc(a.nome)}</a>` : `<strong>${esc(a.nome)}</strong>`;
               return `<tr class="${estaAtivo(a) ? "" : "desativado"}">
                 <td>${nome}</td>
                 <td>${esc(nomeDe(a.instrutorId))}</td>
-                <td>${r?.aulas ?? 0} / ${definicoes().minAulas}</td>
+                <td>${esc(r?.aulas ?? 0)} / ${definicoes().minAulas}</td>
                 <td>${r ? esc(dataCurta(r.ultimaAula)) : "-"}</td>
                 <td>${proxima ? esc(dataEHora(proxima.inicio)) : `<span class="nota">Sem marcação</span>`}</td>
                 <td><span class="chip ${e.tipo}">${esc(e.texto)}</span></td>

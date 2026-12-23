@@ -48,8 +48,6 @@ class DefinicoesEscolaTest {
         assertEquals(listOf(10, 11), HorarioEscola.horasDoDia(domingo, horario))
         assertTrue(HorarioEscola.horasDoDia(LocalDate.of(2026, 12, 7), horario).isEmpty())
         assertEquals(listOf(domingo, domingo.plusWeeks(1)), HorarioEscola.proximosDiasAbertos(LocalDate.of(2026, 12, 1), 2, horario))
-        assertEquals(2, HorarioEscola.blocosPorSemana(horario))
-        assertEquals(54, HorarioEscola.blocosPorSemana())
     }
 
     @Test

@@ -37,3 +37,6 @@ __pycache__/
 
 # Copias de seguranca do Firestore (dados pessoais)
 scripts/copias/
+
+# Testes das regras
+node_modules/

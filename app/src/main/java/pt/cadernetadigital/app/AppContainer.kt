@@ -62,7 +62,7 @@ class AppContainer(context: Context) {
                 .build()
         }
         val utilizadores = UserRepository(firestore, preferencias)
-        val aulas = AulasFirestore(firestore) { _definicoes.value }
+        val aulas = AulasFirestore(firestore)
         val marcacoes = MarcacoesFirestore(firestore)
         val exames = ExamesFirestore(firestore)
         val teoricas = TeoricasFirestore(firestore)
@@ -183,8 +183,8 @@ class AppContainer(context: Context) {
     fun perfilComSessao(): Perfil? = utilizadorAtual()?.perfil
 
     /**
-     * Termina a sessão e apaga os dados guardados no telemóvel.
-     * Quem chama tem de garantir antes que não há registos por enviar (ver Definições).
+     * Termina a sessão e apaga os dados guardados no telemóvel, menos os registos por enviar
+     * (ver [apagarDadosLocais]). O botão das Definições só deixa sair depois de enviados.
      */
     suspend fun terminarSessaoEApagarDados() {
         terminarSessao()
@@ -198,13 +198,15 @@ class AppContainer(context: Context) {
         servidor.firestore.enableNetwork().await()
     }
 
-    /** Aulas, alunos, marcações, presenças e fichas em PDF guardados no telemóvel. */
+    /**
+     * Aulas, alunos, marcações e fichas em PDF guardados no telemóvel. As aulas e as presenças que ainda não
+     * chegaram ao servidor ficam: só o instrutor que as registou as vê e envia, quando voltar a entrar.
+     */
     suspend fun apagarDadosLocais() {
         pt.cadernetadigital.app.ui.ficha.FichaPdf.apagarTodas(appContext)
         alunoDao.apagarTudo()
-        aulaDao.apagarTudo()
+        aulaDao.apagarEnviadas()
         marcacaoDao.apagarTudo()
-        presencasDao.apagarTudo()
     }
 
     private suspend fun apagarCopiaDoFirestore() {
@@ -224,13 +226,25 @@ class AppContainer(context: Context) {
     val abrirPrincipal = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
 
     fun terminarSessao() {
-        ouvirDefinicoesJob?.cancel()
-        emDia = false
-        _copiaLocal.value = null
-        preferencias.atualizadoEm = null
+        pararDeOuvir()
         if (firebaseConfigurado) authRepository.sair()
         userRepository.limparUtilizadorGuardado()
         // Depois de sair: uma verificação a meio já não volta a pôr nada.
         desligarNotificacoes(appContext, this)
+    }
+
+    /** Entrou outra pessoa sem a anterior ter terminado a sessão: dela só fica o que está por enviar, sem se ver. */
+    suspend fun apagarDadosDoAnterior() {
+        pararDeOuvir()
+        desligarNotificacoes(appContext, this)
+        apagarDadosLocais()
+        apagarCopiaDoFirestore()
+    }
+
+    private fun pararDeOuvir() {
+        ouvirDefinicoesJob?.cancel()
+        emDia = false
+        _copiaLocal.value = null
+        preferencias.atualizadoEm = null
     }
 }

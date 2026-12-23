@@ -183,11 +183,11 @@ fun AlunoAgendaScreen(
                     }
                     if (m.estado == EstadoMarcacao.PEDIDA && m.inicio > agora) {
                         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
-                            TextButton(onClick = { aoCancelarPedido(m) }) { Text("Cancelar pedido") }
+                            TextButton(onClick = { aoCancelarPedido(m) }, enabled = !estado.aGravar) { Text("Cancelar pedido") }
                         }
                     }
                     if (m.estado == EstadoMarcacao.PROPOSTA) {
-                        BotoesProposta(aoAceitar = { aoAceitarProposta(m) }, aoRecusar = { aoRecusarProposta(m) })
+                        BotoesProposta(aoAceitar = { aoAceitarProposta(m) }, aoRecusar = { aoRecusarProposta(m) }, ativos = !estado.aGravar)
                     }
                 }
             }

@@ -1,7 +1,7 @@
 // Definições da escola: regras que mudam de escola para escola. Só o admin vê esta página.
 // A app e o painel leem estas definições do Firestore (escola/definicoes) e mudam logo.
-import { dados, definicoes, avisar, mensagemDeErro, desenhar } from "../app.js";
-import { guardarDefinicoes } from "../acoes.js";
+import { dados, definicoes, avisar, mensagemDeErro, mesmaPessoa, desenhar } from "../app.js";
+import { guardarDefinicoes, atualizarProntos } from "../acoes.js";
 import { esc } from "../util.js";
 
 const DIAS = [[1, "Segunda"], [2, "Terça"], [3, "Quarta"], [4, "Quinta"], [5, "Sexta"], [6, "Sábado"], [7, "Domingo"]];
@@ -104,21 +104,24 @@ export function paginaEscola(raiz, _parametro, estado) {
       </div>
     </form>`;
 
+  // Enquanto guarda não se escreve: o que se mudasse agora perdia-se.
+  if (estado.aGuardar) raiz.querySelectorAll("input, select").forEach((c) => { c.disabled = true; });
+
   // Guarda cada alteração no estado do formulário
-  raiz.querySelector("#d-nome").addEventListener("input", (e) => { f.nome = e.target.value; editado(); });
-  raiz.querySelector("#d-min-aulas").addEventListener("input", (e) => { f.minAulas = e.target.value; editado(); });
-  raiz.querySelector("#d-min-avaliacoes").addEventListener("input", (e) => { f.minAvaliacoes = e.target.value; editado(); });
-  raiz.querySelector("#d-media").addEventListener("input", (e) => { f.mediaMinima = e.target.value; editado(); });
-  raiz.querySelector("#d-duracao").addEventListener("input", (e) => { f.duracaoAula = e.target.value; editado(); });
-  raiz.querySelector("#d-seguidas").addEventListener("change", (e) => { f.maxSeguidas = e.target.value; editado(); });
-  raiz.querySelector("#d-min-teoricas").addEventListener("input", (e) => { f.minTeoricas = e.target.value; editado(); });
-  raiz.querySelector("#d-teoricas-hora").addEventListener("change", (e) => { f.teoricasPorHora = e.target.value === "sim"; editado(); });
-  raiz.querySelector("#d-prazo-proposta").addEventListener("change", (e) => { f.prazoProposta = e.target.value; editado(); });
+  raiz.querySelector("#d-nome").addEventListener("input", (e) => { estado.form.nome = e.target.value; editado(); });
+  raiz.querySelector("#d-min-aulas").addEventListener("input", (e) => { estado.form.minAulas = e.target.value; editado(); });
+  raiz.querySelector("#d-min-avaliacoes").addEventListener("input", (e) => { estado.form.minAvaliacoes = e.target.value; editado(); });
+  raiz.querySelector("#d-media").addEventListener("input", (e) => { estado.form.mediaMinima = e.target.value; editado(); });
+  raiz.querySelector("#d-duracao").addEventListener("input", (e) => { estado.form.duracaoAula = e.target.value; editado(); });
+  raiz.querySelector("#d-seguidas").addEventListener("change", (e) => { estado.form.maxSeguidas = e.target.value; editado(); });
+  raiz.querySelector("#d-min-teoricas").addEventListener("input", (e) => { estado.form.minTeoricas = e.target.value; editado(); });
+  raiz.querySelector("#d-teoricas-hora").addEventListener("change", (e) => { estado.form.teoricasPorHora = e.target.value === "sim"; editado(); });
+  raiz.querySelector("#d-prazo-proposta").addEventListener("change", (e) => { estado.form.prazoProposta = e.target.value; editado(); });
   raiz.querySelectorAll("[data-aberto]").forEach((c) =>
     c.addEventListener("change", () => {
       const dia = c.dataset.aberto;
-      if (c.checked) f.horario[dia] = [9, dia === "6" ? 13 : 19];
-      else delete f.horario[dia];
+      if (c.checked) estado.form.horario[dia] = [9, dia === "6" ? 13 : 19];
+      else delete estado.form.horario[dia];
       editado();
       desenhar();
     }));
@@ -126,23 +129,39 @@ export function paginaEscola(raiz, _parametro, estado) {
     s.addEventListener("change", () => {
       const dia = s.dataset.abre ?? s.dataset.fecha;
       const indice = s.dataset.abre ? 0 : 1;
-      f.horario[dia][indice] = Number(s.value);
+      estado.form.horario[dia][indice] = Number(s.value);
       editado();
       desenhar();
     }));
 
   raiz.querySelector("#form-escola").addEventListener("submit", async (ev) => {
     ev.preventDefault();
-    const { valores, erro } = validar(f);
+    const { valores, erro } = validar(estado.form);
     estado.erro = erro;
     if (erro) return desenhar();
+    const aindaEu = mesmaPessoa();
     estado.aGuardar = true;
     desenhar();
     try {
-      await guardarDefinicoes(valores);
+      // Se outra pessoa guardou entretanto, só se grava por cima se esta quiser.
+      const base = estado.fonte?.alteradoEm ?? 0;
+      let guardadas = null;
+      try {
+        guardadas = await guardarDefinicoes(valores, base);
+      } catch (e) {
+        if (e?.message !== "mudou" || !aindaEu()) throw e;
+        if (confirm("Outra pessoa mudou as definições entretanto. Guardar as tuas por cima? Se cancelares, ficam as dela.")) {
+          guardadas = await guardarDefinicoes(valores, null);
+        }
+      }
+      if (!aindaEu()) return;
+      if (guardadas) {
+        dados.definicoes = estado.fonte = guardadas;
+        await atualizarProntos(valores);
+        if (aindaEu()) avisar("Definições guardadas");
+      }
       estado.form = null; // volta a ler do Firestore
       estado.editado = false;
-      avisar("Definições guardadas");
     } catch (e) {
       console.warn(e);
       estado.erro = mensagemDeErro(e);

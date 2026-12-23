@@ -15,21 +15,22 @@ class EscolaFirestore(private val db: FirebaseFirestore) {
     fun definicoes(): Flow<Leitura<DefinicoesEscola?>> = callbackFlow {
         val registo = db.collection("escola").document("definicoes").addSnapshotListener(MetadataChanges.INCLUDE) { snap, erro ->
             if (erro != null) close(erro)
-            else if (snap != null) trySend(Leitura(if (snap.exists()) paraDefinicoes(snap) else null, !snap.metadata.isFromCache))
+            else if (snap != null) trySend(Leitura(if (snap.exists()) snap.paraDefinicoes() else null, !snap.metadata.isFromCache))
         }
         awaitClose { registo.remove() }
     }
-
-    private fun paraDefinicoes(doc: DocumentSnapshot) = DefinicoesEscola.deValores(
-        minAulas = doc.get("minAulas") as? Number,
-        minAvaliacoes = doc.get("minAvaliacoes") as? Number,
-        mediaMinima = doc.get("mediaMinima") as? Number,
-        horario = doc.get("horario") as? Map<*, *>,
-        duracaoAula = doc.get("duracaoAula") as? Number,
-        maxSeguidas = doc.get("maxSeguidas") as? Number,
-        nome = doc.get("nome"),
-        minTeoricas = doc.get("minTeoricas") as? Number,
-        teoricasPorHora = doc.get("teoricasPorHora"),
-        prazoProposta = doc.get("prazoProposta") as? Number,
-    )
 }
+
+/** As definições que estão no documento. O que faltar ou estiver errado fica com o valor por omissão. */
+fun DocumentSnapshot.paraDefinicoes() = DefinicoesEscola.deValores(
+    minAulas = get("minAulas") as? Number,
+    minAvaliacoes = get("minAvaliacoes") as? Number,
+    mediaMinima = get("mediaMinima") as? Number,
+    horario = get("horario") as? Map<*, *>,
+    duracaoAula = get("duracaoAula") as? Number,
+    maxSeguidas = get("maxSeguidas") as? Number,
+    nome = get("nome"),
+    minTeoricas = get("minTeoricas") as? Number,
+    teoricasPorHora = get("teoricasPorHora"),
+    prazoProposta = get("prazoProposta") as? Number,
+)

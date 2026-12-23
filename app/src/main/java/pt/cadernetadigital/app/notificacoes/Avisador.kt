@@ -22,6 +22,8 @@ object Avisador {
     /** Extra do toque numa notificação: a app volta ao primeiro separador. */
     const val EXTRA_ABRIR = "abrirPrincipal"
 
+    private const val GRUPO = "caderneta"
+
     fun criarCanais(ctx: Context) {
         ctx.getSystemService(NotificationManager::class.java).createNotificationChannels(
             listOf(
@@ -48,16 +50,23 @@ object Avisador {
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        val n = NotificationCompat.Builder(ctx, canal)
+        fun nova() = NotificationCompat.Builder(ctx, canal)
             .setSmallIcon(R.drawable.ic_notificacao)
             .setColor(ContextCompat.getColor(ctx, R.color.verde))
-            .setContentTitle(titulo)
-            .setContentText(texto.ifEmpty { null })
             .setContentIntent(abrir)
             .setAutoCancel(true)
+            .setGroup(GRUPO)
+        val n = nova()
+            .setContentTitle(titulo)
+            .setContentText(texto.ifEmpty { null })
             .setCategory(if (canal == LEMBRETES) NotificationCompat.CATEGORY_REMINDER else NotificationCompat.CATEGORY_EVENT)
             .build()
-        NotificationManagerCompat.from(ctx).notify(canal, chave.hashCode(), n)
+        // O grupo é nosso: num grupo feito pelo Android, o toque não leva à agenda.
+        val grupo = nova().setGroupSummary(true).setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN).build()
+        NotificationManagerCompat.from(ctx).apply {
+            notify(canal, chave.hashCode(), n)
+            notify(GRUPO, 0, grupo)
+        }
     }
 
     fun limpar(ctx: Context) = NotificationManagerCompat.from(ctx).cancelAll()

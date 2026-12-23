@@ -1,5 +1,5 @@
 // Ficha completa de um aluno, com as notas. Só o admin a vê (as regras só deixam o admin ler as aulas).
-import { db, collection, query, where, getDocs } from "../firebase.js";
+import { db, collection, query, where, getDocsFromServer } from "../firebase.js";
 import { dados, nomeDe, eAdmin, desenhar, mensagemDeErro, definicoes } from "../app.js";
 import { esc, avaliarProntidao, dataCurta, dataEHora, formatarMedia, COMPETENCIAS, iniciais } from "../util.js";
 import { barrasCompetencias } from "./comum.js";
@@ -20,7 +20,7 @@ export function paginaAluno(raiz, alunoId, estado) {
     estado.alunoId = alunoId;
     estado.aulas = null;
     estado.erro = null;
-    getDocs(query(collection(db, "lessons"), where("alunoId", "==", alunoId)))
+    getDocsFromServer(query(collection(db, "lessons"), where("alunoId", "==", alunoId)))
       // Se entretanto se abriu outro aluno, estas aulas já não são para mostrar.
       .then((snap) => { if (estado.alunoId === alunoId) estado.aulas = snap.docs.map((d) => d.data()); })
       .catch((e) => { console.warn(e); if (estado.alunoId === alunoId) estado.erro = mensagemDeErro(e); })

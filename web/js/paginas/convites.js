@@ -1,12 +1,13 @@
 // Convites: quem pode entrar e com que perfil. A secretaria adiciona alunos e instrutores, o admin adiciona todos.
 // Quem entra com Google recebe um convite. Quem entra com email e password recebe um código de ativação:
 // na app escreve o email, o código e escolhe a sua password.
-import { dados, instrutores, nomeDe, eAdmin, avisar, mensagemDeErro, desenhar, estaAtivo } from "../app.js";
+import { dados, instrutores, nomeDe, eAdmin, avisar, mensagemDeErro, mesmaPessoa, desenhar, estaAtivo } from "../app.js";
 import { convidar, criarAtivacao, apagarConvite, apagarAtivacao, mostrarCodigo } from "../acoes.js";
 import { esc, dataCurta } from "../util.js";
+import { executar } from "./comum.js";
 
 const NOMES_PERFIL = { aluno: "Aluno", instrutor: "Instrutor", secretaria: "Secretaria", admin: "Admin" };
-const FORMATO_EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+const FORMATO_EMAIL = /^[a-z0-9.!#$%&'*+=?^_`{|}~-]+@[a-z0-9-]+(\.[a-z0-9-]+)+$/;
 
 export function paginaConvites(raiz, _parametro, estado) {
   estado.role ??= "aluno";
@@ -95,9 +96,9 @@ export function paginaConvites(raiz, _parametro, estado) {
 
   // Guarda o que já foi escrito, para o formulário não se apagar quando os dados mudam.
   const guardar = () => {
-    estado.email = raiz.querySelector("#c-email").value;
-    estado.nome = raiz.querySelector("#c-nome").value;
-    estado.instrutor = raiz.querySelector("#c-instrutor")?.value ?? estado.instrutor;
+    estado.email = document.querySelector("#c-email").value;
+    estado.nome = document.querySelector("#c-nome").value;
+    estado.instrutor = document.querySelector("#c-instrutor")?.value ?? estado.instrutor;
   };
   raiz.querySelector("#c-email").addEventListener("input", guardar);
   raiz.querySelector("#c-nome").addEventListener("input", guardar);
@@ -121,15 +122,16 @@ export function paginaConvites(raiz, _parametro, estado) {
                 : dados.ativacoes.some((a) => a.email === email) ? "Já existe um código para este email. Está na lista ao lado."
                   : null;
     if (estado.erro) return desenhar();
+    const aindaEu = mesmaPessoa();
     estado.aCriar = true;
     desenhar();
     try {
       if (comEmail) {
         const codigo = await criarAtivacao(email, nome, estado.role, instrutorId);
-        avisar(`Código de ${nome}: ${mostrarCodigo(codigo)}`);
+        if (aindaEu()) avisar(`Código de ${nome}: ${mostrarCodigo(codigo)}`);
       } else {
         await convidar(email, nome, estado.role, instrutorId);
-        avisar("Convite criado");
+        if (aindaEu()) avisar("Convite criado");
       }
       estado.email = "";
       estado.nome = "";
@@ -144,23 +146,13 @@ export function paginaConvites(raiz, _parametro, estado) {
   raiz.querySelectorAll("[data-apagar-codigo]").forEach((b) =>
     b.addEventListener("click", async () => {
       if (!confirm(`Apagar o código de ${b.dataset.email}? Deixa de dar para ativar a conta.`)) return;
-      try {
-        await apagarAtivacao(b.dataset.apagarCodigo);
-        avisar("Código apagado");
-      } catch (e) {
-        avisar(mensagemDeErro(e));
-      }
+      await executar(() => apagarAtivacao(b.dataset.apagarCodigo), "Código apagado");
     }));
 
   raiz.querySelectorAll("[data-apagar]").forEach((b) =>
     b.addEventListener("click", async () => {
       if (!confirm(`Apagar o convite de ${b.dataset.apagar}?`)) return;
-      try {
-        await apagarConvite(b.dataset.apagar);
-        avisar("Convite apagado");
-      } catch (e) {
-        avisar(mensagemDeErro(e));
-      }
+      await executar(() => apagarConvite(b.dataset.apagar), "Convite apagado");
     }));
 }
 

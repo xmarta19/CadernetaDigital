@@ -60,6 +60,27 @@ object HorarioEscola {
             .toList()
             .ifEmpty { listOf(hoje) }
 
+    /**
+     * Os [quantos] dias da agenda do instrutor: os próximos com horário ou [comAulas] (a escola pode ter
+     * fechado um dia depois de haver aulas) e, antes deles, até 2 dias da última semana com aulas [porRegistar].
+     */
+    fun diasDaAgenda(
+        hoje: LocalDate,
+        quantos: Int,
+        horario: Horario,
+        comAulas: Set<LocalDate>,
+        porRegistar: Set<LocalDate>,
+    ): List<LocalDate> {
+        val passados = porRegistar.filter { it < hoje && it >= hoje.minusDays(7) }.sorted().takeLast(2)
+        val proximos = generateSequence(hoje) { it.plusDays(1) }
+            .take(56)
+            .filter { horasDoDia(it, horario).isNotEmpty() || it in comAulas }
+            .take(quantos - passados.size)
+            .toList()
+            .ifEmpty { listOf(hoje) }
+        return passados + proximos
+    }
+
     /** Os primeiros [quantos] blocos livres a partir de [agora], para sugerir a próxima aula. */
     fun proximosBlocosLivres(
         agora: Long,
@@ -75,8 +96,4 @@ object HorarioEscola {
             .take(quantos)
             .toList()
     }
-
-    /** Blocos de 1 hora numa semana inteira (por exemplo, 54 no horário por omissão). */
-    fun blocosPorSemana(horario: Horario = DefinicoesEscola.HORARIO_PADRAO): Int =
-        horario.values.sumOf { it.horas.size }
 }

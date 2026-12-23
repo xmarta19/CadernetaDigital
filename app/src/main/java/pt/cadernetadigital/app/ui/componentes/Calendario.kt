@@ -3,7 +3,6 @@ package pt.cadernetadigital.app.ui.componentes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -22,6 +21,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -58,7 +58,7 @@ fun FaixaDias(
                 verticalArrangement = Arrangement.Center,
                 modifier = Modifier
                     .weight(1f)
-                    .aspectRatio(1f)
+                    .quadradoOuBaixo()
                     .clip(RoundedCornerShape(16.dp))
                     .background(if (sel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface)
                     .border(1.dp, if (sel) MaterialTheme.colorScheme.primary else Contorno, RoundedCornerShape(16.dp))
@@ -79,6 +79,13 @@ fun FaixaDias(
             }
         }
     }
+}
+
+/** Quadrado num telemóvel ao alto. Com o ecrã rodado os quadrados tapavam o resto: aí ficam baixos. */
+private fun Modifier.quadradoOuBaixo() = layout { conteudo, limites ->
+    val altura = if (limites.maxWidth <= 72.dp.roundToPx()) limites.maxWidth else 56.dp.roundToPx()
+    val lugar = conteudo.measure(limites.copy(minHeight = altura, maxHeight = altura))
+    layout(lugar.width, lugar.height) { lugar.place(0, 0) }
 }
 
 /** Um bloco de hora para escolher (livre, ocupado ou escolhido). */

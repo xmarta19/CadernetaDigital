@@ -18,9 +18,11 @@ Instalação feita a partir do README, num projeto Firebase novo e numa cópia l
 
 Contas usadas: instrutor Rui Costa e aluno Diogo Ferreira.
 
-**1. Marcar uma aula.** Aula da Inês Carvalho marcada na app para segunda, 21, às 16:00. Aparece no calendário do painel sem recarregar a página.
+As capturas do painel são de 23 de dezembro, dos passos 1, 2 e 4 repetidos no emulador do Firebase.
 
-<p align="center"><img src="1-painel-aula-marcada.png" alt="Aula marcada no painel" width="600"></p>
+**1. Marcar uma aula.** Aula da Inês Carvalho marcada na app para segunda, 28, às 10:00. Aparece no calendário do painel sem recarregar a página.
+
+<p align="center"><img src="1-painel-aula-marcada.png" alt="Aula marcada no painel" width="800"></p>
 
 **2. Registar uma aula sem rede.** Com a internet do telemóvel desligada, a aula do Diogo fica guardada no telemóvel, com o aviso "1 aula por sincronizar".
 
@@ -32,13 +34,11 @@ Contas usadas: instrutor Rui Costa e aluno Diogo Ferreira.
 
 **4. Voltar a ter rede.** O aviso desaparece em cerca de 5 segundos. No painel, o Diogo passa de 24 para 25 aulas.
 
-<p align="center"><img src="4-painel-diogo-25-aulas.png" alt="Diogo com 25 aulas" width="600"></p>
+<p align="center"><img src="4-painel-diogo-25-aulas.png" alt="Diogo com 25 aulas" width="800"></p>
 
 **5. Pedido do aluno.** Pedido do Diogo para terça, 22, às 10:00. Chega ao painel e à agenda do Rui, na app. O início da app do aluno mostra a aula do passo 2, com as notas.
 
 <p align="center"><img src="5-app-pedido-aluno.png" alt="Pedido na app do aluno" width="260"> <img src="5-app-inicio-aluno.png" alt="Início do aluno" width="260"></p>
-
-<p align="center"><img src="5-painel-pedido.png" alt="Pedido no painel" width="600"></p>
 
 <p align="center"><img src="5-app-agenda-instrutor.png" alt="Pedido na agenda do instrutor" width="260"></p>
 
@@ -48,15 +48,9 @@ A captura da agenda é de uma segunda vez, com os dados de exemplo criados de no
 
 **Sem convite.** Uma conta Google sem perfil na escola não entra: "Esta conta não tem acesso. Pede um convite à escola."
 
-<p align="center"><img src="6-painel-google.png" alt="Conta Google sem convite" width="300"></p>
-
 **Convidar.** Em Convites, o admin escolhe Google, escreve o email e o nome e escolhe o perfil. O convite fica "À espera".
 
-<p align="center"><img src="8-painel-convite-admin.png" alt="Convite de admin" width="600"></p>
-
 **Com convite.** A conta convidada entra com Google como admin, e o convite sai da lista.
-
-<p align="center"><img src="8-painel-admin-entrou.png" alt="Painel depois de entrar com o convite" width="600"></p>
 
 ## Login com Google na app
 

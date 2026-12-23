@@ -38,6 +38,7 @@ import pt.cadernetadigital.app.model.avaliarProntidao
 import pt.cadernetadigital.app.model.blocosSeguidos
 import pt.cadernetadigital.app.model.grupoSeguido
 import pt.cadernetadigital.app.model.semPropostasCaducadas
+import pt.cadernetadigital.app.ui.esperarMudanca
 import java.time.LocalDate
 import kotlin.time.Duration.Companion.seconds
 
@@ -63,6 +64,8 @@ data class AlunoEstado(
     val copiaLocal: CopiaLocal? = null,
     val erro: String? = null,
     val mensagem: String? = null,
+    /** Há uma ação na agenda em curso: os botões não aceitam toques. */
+    val aGravar: Boolean = false,
 ) {
     /** Próxima aula marcada (já aceite), se houver. Os blocos de exame não contam. */
     val proximaAula: Marcacao?
@@ -100,6 +103,7 @@ class AlunoViewModel(private val container: AppContainer) : ViewModel() {
 
     private val aluno = container.utilizadorAtual()
     private val mensagem = MutableStateFlow<String?>(null)
+    private val aGravar = MutableStateFlow(false)
 
     val estado: StateFlow<AlunoEstado> = run {
         val uid = aluno?.uid
@@ -145,8 +149,8 @@ class AlunoViewModel(private val container: AppContainer) : ViewModel() {
                 emit(AlunoEstado(aluno, aCarregar = false, erro = texto))
             }
 
-        combine(principal, marcacoes, ocupados, extras, mensagem) { base, m, o, (e, p, t, a), texto ->
-            base.copy(marcacoes = m, ocupados = o, exames = e, proximasTeoricas = p, minhasTeoricas = t, avisos = a, mensagem = texto)
+        combine(principal, marcacoes, ocupados, extras, combine(mensagem, aGravar, ::Pair)) { base, m, o, (e, p, t, a), (texto, gravar) ->
+            base.copy(marcacoes = m, ocupados = o, exames = e, proximasTeoricas = p, minhasTeoricas = t, avisos = a, mensagem = texto, aGravar = gravar)
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AlunoEstado(aluno))
     }
 
@@ -202,32 +206,44 @@ class AlunoViewModel(private val container: AppContainer) : ViewModel() {
                 .forEach { container.marcacoesFirestore.apagarAviso(it.id) }
         }
 
+    /** Uma ação de cada vez: um segundo toque com outra em curso não faz nada. */
     private fun acaoComRede(sucesso: String, depois: (Boolean) -> Unit, acao: suspend () -> Unit) {
+        if (aGravar.value) {
+            depois(false)
+            return
+        }
         if (!container.rede.temInternet()) {
             mensagem.value = "Sem internet. Tenta outra vez quando tiveres rede."
             depois(false)
             return
         }
+        aGravar.value = true
+        val antes = estado.value.run { marcacoes to avisos }
         viewModelScope.launch {
-            val ok = try {
-                if (withTimeoutOrNull(10.seconds) { acao() } == null) {
-                    // Pode ter chegado ao servidor sem a resposta ter voltado.
-                    mensagem.value = "O servidor não respondeu. Vê na agenda se ficou feito."
-                    depois(false)
-                    return@launch
+            try {
+                val ok = try {
+                    if (withTimeoutOrNull(10.seconds) { acao() } == null) {
+                        // Pode ter chegado ao servidor sem a resposta ter voltado.
+                        mensagem.value = "O servidor não respondeu. Vê na agenda se ficou feito."
+                        depois(false)
+                        return@launch
+                    }
+                    true
+                } catch (e: Exception) {
+                    Log.w("Aluno", "Ação falhou", e)
+                    if (generateSequence<Throwable>(e) { it.cause }.any { it is HorarioOcupadoException }) {
+                        mensagem.value = "Esse horário acabou de ficar ocupado. Escolhe outro."
+                        depois(false)
+                        return@launch
+                    }
+                    false
                 }
-                true
-            } catch (e: Exception) {
-                Log.w("Aluno", "Ação falhou", e)
-                if (generateSequence<Throwable>(e) { it.cause }.any { it is HorarioOcupadoException }) {
-                    mensagem.value = "Esse horário acabou de ficar ocupado. Escolhe outro."
-                    depois(false)
-                    return@launch
-                }
-                false
+                mensagem.value = if (ok) sucesso else "Não foi possível concluir. Tenta outra vez."
+                depois(ok)
+                if (ok) estado.map { it.marcacoes to it.avisos }.esperarMudanca(antes)
+            } finally {
+                aGravar.value = false
             }
-            mensagem.value = if (ok) sucesso else "Não foi possível concluir. Tenta outra vez."
-            depois(ok)
         }
     }
 

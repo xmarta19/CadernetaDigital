@@ -1,7 +1,53 @@
 // Partes de página usadas em mais do que um sítio.
 import { esc, formatarMedia, COMPETENCIAS, dataCurta } from "../util.js";
-import { dados, eAdmin, estaAtivo, avisar, mensagemDeErro, definicoes } from "../app.js";
+import { dados, eAdmin, estaAtivo, avisar, mensagemDeErro, mesmaPessoa, definicoes } from "../app.js";
 import { mudarAcesso } from "../acoes.js";
+
+let aGravar = 0;
+let livreEm = 0;
+const travado = () => aGravar > 0 || Date.now() < livreEm;
+/** Os botões travados veem-se como desativados (.a-gravar no CSS). */
+const mostrarTravados = () => document.body.classList.toggle("a-gravar", travado());
+
+/** Executa uma escrita e mostra o resultado no fundo do ecrã, se ainda for a mesma pessoa. */
+export async function executar(acao, sucesso) {
+  const aindaEu = mesmaPessoa();
+  aGravar++;
+  mostrarTravados();
+  try {
+    await acao();
+    if (sucesso && aindaEu()) avisar(sucesso);
+  } catch (e) {
+    console.warn(e);
+    if (aindaEu()) avisar(mensagemDeErro(e));
+  } finally {
+    aGravar--;
+    livreEm = Date.now() + 500;
+    setTimeout(mostrarTravados, 520);
+  }
+}
+
+const ACOES = ["aceitar", "recusar", "ok-resposta", "cancelar", "cancelar-exame", "corrigir", "resultado", "codigo", "tema", "acesso", "apagar", "apagar-codigo"]
+  .map((a) => `[data-${a}]`).join();
+
+/**
+ * Enquanto se grava, e meio segundo depois, os botões das listas não respondem: a lista muda de sítio
+ * e o segundo clique de um duplo clique caía no botão de outra pessoa.
+ */
+export function travarCliques(ev) {
+  if (travado() && ev.target.closest(ACOES)) ev.stopPropagation();
+}
+
+/** Cancelar fecha sem validar. Enter marca, também com o foco numa lista (numa lista aberta só escolhe). */
+export function ligarJanela(janela) {
+  janela.querySelector("[data-fechar]").addEventListener("click", () => janela.close());
+  janela.addEventListener("keydown", (ev) => {
+    if (ev.key !== "Enter" || ev.target.tagName !== "SELECT") return;
+    if (CSS.supports("selector(:open)") && ev.target.matches(":open")) return;
+    ev.preventDefault();
+    janela.querySelector("[value='marcar']")?.click();
+  });
+}
 
 /** Botão para desativar ou reativar o acesso de uma pessoa (a secretaria só mexe em alunos e instrutores). */
 export function botaoAcesso(u) {
@@ -18,13 +64,7 @@ export function ligarBotoesAcesso(raiz) {
       const ativo = b.dataset.ativo === "true";
       const nome = b.dataset.nome;
       if (!ativo && !confirm(`Desativar o acesso de ${nome}? Deixa de conseguir entrar, mas os dados ficam guardados e podes reativar.`)) return;
-      try {
-        await mudarAcesso(b.dataset.acesso, ativo);
-        avisar(ativo ? `${nome} pode voltar a entrar` : `Acesso de ${nome} desativado`);
-      } catch (e) {
-        console.warn(e);
-        avisar(mensagemDeErro(e));
-      }
+      await executar(() => mudarAcesso(b.dataset.acesso, ativo), ativo ? `${nome} pode voltar a entrar` : `Acesso de ${nome} desativado`);
     }));
 }
 
@@ -61,9 +101,11 @@ export function mediasDasEstatisticas(lista) {
 
 /** Estado do aluno a partir do resumo (sem notas). */
 export function estadoDoAluno(resumo, alunoId, diasParado = 14) {
+  if (!estaAtivo(dados.users.find((u) => u.id === alunoId))) return { texto: "Sem acesso", tipo: "aviso" };
   const exames = dados.exames.filter((e) => e.alunoId === alunoId);
   const praticos = exames.filter((e) => e.tipo !== "codigo");
   if (praticos.some((e) => e.resultado === "APROVADO")) return { texto: "Aprovado no exame", tipo: "forte" };
+  if (exames.some((e) => !e.resultado && e.inicio <= Date.now())) return { texto: "Falta o resultado", tipo: "aviso" };
   const marcado = praticos.find((e) => !e.resultado);
   if (marcado) return { texto: `Exame a ${dataCurta(marcado.inicio)}`, tipo: "principal" };
   const codigo = exames.find((e) => e.tipo === "codigo" && !e.resultado);

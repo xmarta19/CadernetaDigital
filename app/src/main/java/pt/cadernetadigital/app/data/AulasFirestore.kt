@@ -2,6 +2,7 @@ package pt.cadernetadigital.app.data
 
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.Source
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.tasks.await
 import pt.cadernetadigital.app.model.Aula
@@ -17,11 +18,7 @@ import pt.cadernetadigital.app.model.somarEstatisticas
 private const val BLOCO_MS = HorarioEscola.DURACAO_BLOCO_MIN * 60_000L
 
 /** Aulas no Firestore (`lessons`), com os resumos (`resumos`) e as estatísticas (`estatisticas`). */
-class AulasFirestore(
-    private val db: FirebaseFirestore,
-    /** Regras da escola atuais, para calcular "pronto para exame" no resumo. */
-    private val definicoes: () -> DefinicoesEscola = { DefinicoesEscola() },
-) {
+class AulasFirestore(private val db: FirebaseFirestore) {
 
     private val lessons get() = db.collection("lessons")
     private val resumos get() = db.collection("resumos")
@@ -37,6 +34,11 @@ class AulasFirestore(
     private fun ouvirAulas(campo: String, valor: String): Flow<Leitura<List<Aula>>> =
         lessons.whereEqualTo(campo, valor).ouvir { docs -> docs.mapNotNull(::paraAula).sortedBy { it.data } }
 
+    /** Aulas do aluno, lidas de uma vez do servidor: ao enviar, a cópia do telemóvel pode estar incompleta. */
+    suspend fun lerDoAluno(instrutorId: String, alunoId: String): List<Aula> =
+        lessons.whereEqualTo("instrutorId", instrutorId).whereEqualTo("alunoId", alunoId)
+            .get(Source.SERVER).await().documents.mapNotNull(::paraAula)
+
     /**
      * Grava a aula, o resumo do aluno e as estatísticas do instrutor numa só transação:
      * ou fica tudo gravado ou nada.
@@ -44,7 +46,7 @@ class AulasFirestore(
      * Se a aula já existir (por exemplo, uma sincronização repetida), não grava nada e devolve false.
      * Assim as estatísticas nunca contam a mesma aula duas vezes.
      *
-     * @param aulasDoAluno aulas do aluno que o instrutor já tem, para calcular "pronto para exame".
+     * @param aulasDoAluno aulas do aluno que já estão no servidor, para calcular "pronto para exame".
      */
     suspend fun gravar(aula: Aula, aulasDoAluno: List<Aula>): Boolean {
         val refAula = lessons.document(aula.id)
@@ -56,6 +58,9 @@ class AulasFirestore(
             if (t.get(refAula).exists()) return@runTransaction false
             val resumoAntes = paraResumo(t.get(refResumo))
             val estatisticasAntes = paraEstatisticas(t.get(refEstatisticas))
+            // Lidas aqui porque o envio pode correr com a app fechada, com regras antigas no telemóvel.
+            val definicoes = t.get(db.collection("escola").document("definicoes"))
+                .let { if (it.exists()) it.paraDefinicoes() else DefinicoesEscola() }
             // Se a aula veio da agenda, as marcações passam a REALIZADA: a primeira e, se forem aulas seguidas,
             // as dos blocos a seguir do mesmo aluno (se ainda existirem e estiverem marcadas).
             val marcacoesPorFechar = if (aula.marcacaoId == null) emptyList() else
@@ -66,12 +71,12 @@ class AulasFirestore(
                     .filter { id -> t.get(db.collection("ocupacao").document(id)).let { it.exists() && !it.contains("teoricaId") } }
                     .map { t.get(db.collection("marcacoes").document(it)) }
                     .filter {
-                        it.exists() && it.getString("estado") == "MARCADA" && it.getString("alunoId") == aula.alunoId &&
+                        it.exists() && it.texto("estado") == "MARCADA" && it.texto("alunoId") == aula.alunoId &&
                             !it.contains("exameId")
                     }
 
             val todas = aulasDoAluno.filter { it.id != aula.id } + aula
-            val resumo = novoResumo(resumoAntes, aula, todas, definicoes())
+            val resumo = novoResumo(resumoAntes, aula, todas, definicoes)
             val est = somarEstatisticas(estatisticasAntes, aula)
 
             t.set(refAula, paraMapa(aula))
@@ -125,15 +130,15 @@ class AulasFirestore(
             }.toMap()
         return Aula(
             id = doc.id,
-            alunoId = doc.getString("alunoId") ?: return null,
-            instrutorId = doc.getString("instrutorId") ?: return null,
-            data = doc.getLong("data") ?: return null,
-            duracaoMin = doc.getLong("duracaoMin")?.toInt() ?: 0,
+            alunoId = doc.texto("alunoId") ?: return null,
+            instrutorId = doc.texto("instrutorId") ?: return null,
+            data = doc.numero("data") ?: return null,
+            duracaoMin = doc.inteiro("duracaoMin") ?: 0,
             avaliacoes = avaliacoes,
-            observacoes = doc.getString("observacoes") ?: "",
-            criadoEm = doc.getLong("criadoEm") ?: 0L,
-            marcacaoId = doc.getString("marcacaoId"),
-            numeroAulas = doc.getLong("numeroAulas")?.toInt()?.coerceIn(1, 3) ?: 1,
+            observacoes = doc.texto("observacoes") ?: "",
+            criadoEm = doc.numero("criadoEm") ?: 0L,
+            marcacaoId = doc.texto("marcacaoId"),
+            numeroAulas = doc.inteiro("numeroAulas")?.coerceIn(1, 3) ?: 1,
         )
     }
 
@@ -141,12 +146,12 @@ class AulasFirestore(
         if (!doc.exists()) return null
         return ResumoAluno(
             alunoId = doc.id,
-            instrutorId = doc.getString("instrutorId") ?: "",
-            aulas = doc.getLong("aulas")?.toInt() ?: 0,
-            ultimaAula = doc.getLong("ultimaAula") ?: 0L,
-            ultimaAulaId = doc.getString("ultimaAulaId") ?: "",
-            pronto = doc.getBoolean("pronto") ?: false,
-            competenciasProntas = doc.getLong("competenciasProntas")?.toInt() ?: 0,
+            instrutorId = doc.texto("instrutorId") ?: "",
+            aulas = doc.inteiro("aulas") ?: 0,
+            ultimaAula = doc.numero("ultimaAula") ?: 0L,
+            ultimaAulaId = doc.texto("ultimaAulaId") ?: "",
+            pronto = doc.simNao("pronto") ?: false,
+            competenciasProntas = doc.inteiro("competenciasProntas") ?: 0,
         )
     }
 
@@ -157,10 +162,10 @@ class AulasFirestore(
             .toMap()
         return EstatisticasInstrutor(
             instrutorId = doc.id,
-            aulas = doc.getLong("aulas")?.toInt() ?: 0,
+            aulas = doc.inteiro("aulas") ?: 0,
             soma = mapa("soma"),
             contagem = mapa("contagem"),
-            ultimaAulaId = doc.getString("ultimaAulaId") ?: "",
+            ultimaAulaId = doc.texto("ultimaAulaId") ?: "",
         )
     }
 }

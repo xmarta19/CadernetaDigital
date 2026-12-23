@@ -28,6 +28,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import pt.cadernetadigital.app.model.HorarioEscola
+import pt.cadernetadigital.app.model.codigoNaHora
 import pt.cadernetadigital.app.ui.componentes.BarraTopo
 import pt.cadernetadigital.app.ui.componentes.EscolhaSeguidas
 import pt.cadernetadigital.app.ui.componentes.blocosParaMarcar
@@ -35,6 +36,7 @@ import pt.cadernetadigital.app.ui.componentes.FaixaDias
 import pt.cadernetadigital.app.ui.componentes.GrelhaBlocos
 import pt.cadernetadigital.app.ui.componentes.diaCurto
 import pt.cadernetadigital.app.ui.dataEHora
+import pt.cadernetadigital.app.ui.hora
 import java.time.LocalDate
 
 /** O aluno escolhe um bloco livre do seu instrutor. O pedido fica à espera de confirmação. */
@@ -82,6 +84,13 @@ fun PedirAulaScreen(
                     else "Escolhe um horário livre",
                     style = MaterialTheme.typography.titleSmall,
                 )
+                if (escolhido != null) codigoNaHora(estado.exames, estado.aluno?.uid.orEmpty(), escolhido, quantas)?.let {
+                    Text(
+                        "Tens o exame de código às ${hora(it.inicio)}.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.tertiary,
+                    )
+                }
                 Button(
                     shape = FormaBotao,
                     colors = coresAcaoPrincipal(),
@@ -94,7 +103,7 @@ fun PedirAulaScreen(
                             }
                         }
                     },
-                    enabled = escolhido != null && !aEnviar && estado.copiaLocal == null,
+                    enabled = escolhido != null && !aEnviar && !estado.aGravar && estado.copiaLocal == null,
                     modifier = Modifier.fillMaxWidth().height(54.dp),
                 ) {
                     if (aEnviar) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.5.dp)

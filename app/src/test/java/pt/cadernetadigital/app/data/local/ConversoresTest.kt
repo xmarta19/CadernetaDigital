@@ -37,5 +37,6 @@ class ConversoresTest {
         assertEquals(aula, pendente.copy(pendente = false))
 
         assertFalse(AulaEntity.deModelo(aula, AulaEntity.SINCRONIZADA).paraModelo().pendente)
+        assertFalse(AulaEntity.deModelo(aula, AulaEntity.RECUSADA).paraModelo().pendente)
     }
 }

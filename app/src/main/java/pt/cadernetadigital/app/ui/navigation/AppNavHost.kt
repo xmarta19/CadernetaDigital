@@ -7,6 +7,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -40,7 +43,7 @@ fun AppNavHost(modifier: Modifier = Modifier) {
 
     val escopo = rememberCoroutineScope()
 
-    // Termina a sessão e apaga os dados deste utilizador no telemóvel (privacidade).
+    // Termina a sessão e apaga os dados deste utilizador no telemóvel (privacidade). Fica só o que está por enviar.
     val sair: () -> Unit = {
         escopo.launch {
             container.terminarSessaoEApagarDados()
@@ -48,10 +51,13 @@ fun AppNavHost(modifier: Modifier = Modifier) {
         }
     }
 
-    // Com sessão já iniciada, atualiza o perfil guardado em segundo plano.
+    // Com sessão já iniciada, atualiza o perfil guardado sempre que a app volta ao ecrã.
     // Se a escola desativou a conta, termina a sessão e o login mostra o aviso.
-    LaunchedEffect(Unit) {
-        if (inicio != Rotas.LOGIN && !container.atualizarPerfil()) sair()
+    val ciclo = LocalLifecycleOwner.current
+    LaunchedEffect(ciclo) {
+        ciclo.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            if (container.perfilComSessao() != null && !container.atualizarPerfil()) sair()
+        }
     }
 
     NavHost(navController = navController, startDestination = inicio, modifier = modifier) {

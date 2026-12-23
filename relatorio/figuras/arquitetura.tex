@@ -1,0 +1,18 @@
+\begin{tikzpicture}[
+  caixa/.style={draw=azul, rounded corners=2pt, align=center, font=\small, inner sep=5pt, minimum height=9mm},
+  seta/.style={->, >=stealth, azul, thick}, nota/.style={font=\scriptsize, midway}]
+  \node[caixa] (ecra) {App do\\instrutor};
+  \node[caixa, right=12mm of ecra] (room) {Room\\(telemóvel)};
+  \node[caixa, right=15mm of room] (sync) {SyncWorker};
+  \node[caixa, right=12mm of sync] (regras) {Regras};
+  \node[caixa, right=12mm of regras] (fs) {Cloud\\Firestore};
+  \node[caixa, below=10mm of regras] (aluno) {App do aluno};
+  \node[caixa] at (aluno -| fs) [xshift=6mm] (painel) {Painel web};
+  \draw[seta] (ecra) -- node[nota, above]{guarda} (room);
+  \draw[seta] (room) -- node[nota, above]{com rede} (sync);
+  \draw[seta] (sync) -- node[nota, above]{envia} (regras);
+  \draw[seta] (regras) -- node[nota, above]{grava} (fs);
+  \draw[seta] (fs) -- (aluno);
+  \draw[seta] (fs) -- (painel);
+  \draw[seta, dashed] (ecra.north) to[out=25, in=155] node[nota, above]{marcações} (regras.north);
+\end{tikzpicture}

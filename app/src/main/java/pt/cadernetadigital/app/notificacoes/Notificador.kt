@@ -34,7 +34,7 @@ class Notificador(private val ctx: Context, private val c: AppContainer) {
             val teoricas = c.teoricasFirestore.lerDoInstrutor(u.uid, desde)
             val nomes = c.alunoDao.observarDoInstrutor(u.uid).first().associate { it.uid to it.nome }
             val nome = { id: String -> nomes[id] ?: "Aluno" }
-            val registadas = c.aulaDao.pendentes().mapNotNull { it.marcacaoId }.toSet()
+            val registadas = c.aulaDao.marcacoesPorEnviar(u.uid).toSet()
             resultado = eventosInstrutor(u.uid, marcacoes, recusas, registadas, nome, anterior, agora)
             val compromissos = compromissosInstrutor(marcacoes, nome) + teoricas.map(::compromissoTeorica)
             alarmes = lembretes(compromissos, escolhas, agora) +

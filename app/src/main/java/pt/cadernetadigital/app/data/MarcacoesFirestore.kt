@@ -60,7 +60,7 @@ class MarcacoesFirestore(private val db: FirebaseFirestore) {
 
     /** Inícios dos blocos ocupados na agenda de um instrutor. Um bloco de uma proposta fica livre quando ela caduca. */
     fun ocupadosDoInstrutor(instrutorId: String): Flow<Set<Long>> = ocupacao.whereEqualTo("instrutorId", instrutorId)
-        .ouvir { docs -> docs.mapNotNull { d -> d.getLong("inicio")?.let { it to d.getLong("expiraEm") } } }
+        .ouvir { docs -> docs.mapNotNull { d -> d.numero("inicio")?.let { it to d.numero("expiraEm") } } }
         .dados()
         .semCaducados { (_, expiraEm) -> expiraEm }
         .map { blocos -> blocos.map { (inicio, _) -> inicio }.toSet() }
@@ -119,7 +119,7 @@ class MarcacoesFirestore(private val db: FirebaseFirestore) {
 
     /** Um bloco está ocupado se tem ocupação que não seja de uma proposta caducada. */
     private fun ocupado(doc: DocumentSnapshot, agora: Long): Boolean =
-        doc.exists() && (doc.getLong("expiraEm")?.let { it > agora } ?: true)
+        doc.exists() && (doc.numero("expiraEm")?.let { it > agora } ?: true)
 
     /**
      * Cancela marcações ou recusa pedidos: apaga-as e liberta os blocos. Aulas seguidas saem juntas.
@@ -128,8 +128,10 @@ class MarcacoesFirestore(private val db: FirebaseFirestore) {
     suspend fun apagar(ids: List<String>, aviso: Aviso? = null) {
         db.runTransaction { t ->
             if (aviso != null) {
+                // O ID leva o criadoEm da marcação: as regras só aceitam um aviso por marcação.
+                val criadoEm = t.get(marcacoes.document(ids.first())).numero("criadoEm")
                 t.set(
-                    avisos.document(),
+                    avisos.document("${ids.first()}_$criadoEm"),
                     mapOf(
                         "tipo" to aviso.tipo.name,
                         "alunoId" to aviso.alunoId,
@@ -163,28 +165,28 @@ class MarcacoesFirestore(private val db: FirebaseFirestore) {
 
     private fun paraAviso(doc: DocumentSnapshot): Aviso? = Aviso(
         id = doc.id,
-        tipo = runCatching { TipoAviso.valueOf(doc.getString("tipo") ?: "") }.getOrNull() ?: return null,
-        alunoId = doc.getString("alunoId") ?: return null,
-        instrutorId = doc.getString("instrutorId") ?: return null,
-        inicio = doc.getLong("inicio") ?: return null,
-        quantas = doc.getLong("quantas")?.toInt() ?: 1,
-        criadoPor = doc.getString("criadoPor") ?: "",
-        criadoEm = doc.getLong("criadoEm") ?: 0L,
+        tipo = runCatching { TipoAviso.valueOf(doc.texto("tipo") ?: "") }.getOrNull() ?: return null,
+        alunoId = doc.texto("alunoId") ?: return null,
+        instrutorId = doc.texto("instrutorId") ?: return null,
+        inicio = doc.numero("inicio") ?: return null,
+        quantas = doc.inteiro("quantas") ?: 1,
+        criadoPor = doc.texto("criadoPor") ?: "",
+        criadoEm = doc.numero("criadoEm") ?: 0L,
     )
 
     private fun paraMarcacao(doc: DocumentSnapshot): Marcacao? {
-        val estado = runCatching { EstadoMarcacao.valueOf(doc.getString("estado") ?: "") }.getOrNull() ?: return null
+        val estado = runCatching { EstadoMarcacao.valueOf(doc.texto("estado") ?: "") }.getOrNull() ?: return null
         return Marcacao(
-            alunoId = doc.getString("alunoId") ?: return null,
-            instrutorId = doc.getString("instrutorId") ?: return null,
-            inicio = doc.getLong("inicio") ?: return null,
+            alunoId = doc.texto("alunoId") ?: return null,
+            instrutorId = doc.texto("instrutorId") ?: return null,
+            inicio = doc.numero("inicio") ?: return null,
             estado = estado,
-            criadaPor = doc.getString("criadaPor") ?: "",
-            criadoEm = doc.getLong("criadoEm") ?: 0L,
-            duracaoMin = doc.getLong("duracaoMin")?.toInt() ?: 60,
-            lessonId = doc.getString("lessonId"),
-            exameId = doc.getString("exameId"),
-            expiraEm = doc.getLong("expiraEm"),
+            criadaPor = doc.texto("criadaPor") ?: "",
+            criadoEm = doc.numero("criadoEm") ?: 0L,
+            duracaoMin = doc.inteiro("duracaoMin") ?: 60,
+            lessonId = doc.texto("lessonId"),
+            exameId = doc.texto("exameId"),
+            expiraEm = doc.numero("expiraEm"),
         )
     }
 }

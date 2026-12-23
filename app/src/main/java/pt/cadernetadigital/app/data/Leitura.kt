@@ -16,6 +16,19 @@ data class Leitura<T>(val dados: T, val doServidor: Boolean)
 /** Está a ver-se a cópia do telemóvel. [atualizadaEm] é null se nunca houve nada para copiar. */
 data class CopiaLocal(val atualizadaEm: Long?)
 
+// Campos de um documento. Com o tipo errado contam como vazios: getString, getLong e getBoolean fechavam a app.
+
+fun DocumentSnapshot.texto(campo: String): String? = get(campo) as? String
+
+fun DocumentSnapshot.numero(campo: String): Long? = (get(campo) as? Number)?.toLong()
+
+fun DocumentSnapshot.inteiro(campo: String): Int? = paraInteiro(get(campo))
+
+fun DocumentSnapshot.simNao(campo: String): Boolean? = get(campo) as? Boolean
+
+/** Um número grande de mais fica no máximo do Int, em vez de dar a volta. */
+internal fun paraInteiro(valor: Any?): Int? = (valor as? Number)?.toDouble()?.toInt()
+
 /** Ouve a consulta em tempo real. Também avisa quando a ligação cai ou volta, mesmo sem dados novos. */
 fun <T> Query.ouvir(converter: (List<DocumentSnapshot>) -> T): Flow<Leitura<T>> = callbackFlow {
     val registo = addSnapshotListener(MetadataChanges.INCLUDE) { snap, erro ->

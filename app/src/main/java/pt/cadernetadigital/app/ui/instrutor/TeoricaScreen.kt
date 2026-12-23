@@ -1,7 +1,9 @@
 package pt.cadernetadigital.app.ui.instrutor
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -13,6 +15,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.HorizontalDivider
@@ -21,6 +24,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -34,15 +38,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.unit.dp
+import java.text.Normalizer
+import kotlin.time.Duration.Companion.milliseconds
+import kotlinx.coroutines.delay
 import pt.cadernetadigital.app.model.MudancasTeorica
 import pt.cadernetadigital.app.ui.componentes.BarraTopo
 import pt.cadernetadigital.app.ui.componentes.CaixaErro
+import pt.cadernetadigital.app.ui.componentes.EsqueletoCartoes
 import pt.cadernetadigital.app.ui.horarioTeorica
 import pt.cadernetadigital.app.ui.theme.FormaBotao
 import pt.cadernetadigital.app.ui.theme.coresAcaoPrincipal
-import kotlinx.coroutines.delay
-import java.text.Normalizer
-import kotlin.time.Duration.Companion.milliseconds
 
 private fun semAcentos(texto: String) =
     Normalizer.normalize(texto, Normalizer.Form.NFD).replace(Regex("\\p{M}"), "").lowercase()
@@ -62,7 +67,8 @@ fun TeoricaScreen(
     if (teorica == null) {
         Column(Modifier.fillMaxSize()) {
             BarraTopo("Aula teórica", aoVoltar = aoVoltar)
-            CaixaErro("Não foi possível abrir esta aula.", Modifier.padding(16.dp))
+            if (estado.teoricasACarregar) Box(Modifier.padding(16.dp)) { EsqueletoCartoes(3) }
+            else CaixaErro("Não foi possível abrir esta aula.", Modifier.padding(16.dp))
         }
         return
     }
@@ -81,12 +87,33 @@ fun TeoricaScreen(
         agora = System.currentTimeMillis()
     }
     val comecou = teorica.inicio <= agora
+    // Sair com presenças ou sumário por guardar pergunta primeiro, como no registo de uma aula.
+    val mudou = presentes.toSet() != inicial.toSet() || sumario.trim() != sumarioInicial.trim()
+    var confirmarSaida by remember { mutableStateOf(false) }
+    BackHandler(enabled = mudou && !aGuardar) { confirmarSaida = true }
+    if (confirmarSaida) {
+        AlertDialog(
+            onDismissRequest = { confirmarSaida = false },
+            title = { Text("Sair sem guardar?") },
+            text = { Text("As mudanças nesta aula ainda não foram guardadas e perdem-se.") },
+            confirmButton = {
+                TextButton(onClick = { confirmarSaida = false; aoVoltar() }) {
+                    Text("Sair", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = { TextButton(onClick = { confirmarSaida = false }) { Text("Continuar") } },
+        )
+    }
     // Alunos ativos, e os desativados que já estavam marcados (para não se perderem ao guardar).
     val alunos = estado.nomes.filter { it.ativo || it.uid in presentes }
         .filter { procura.isBlank() || semAcentos(it.nome).contains(semAcentos(procura.trim())) }
 
     Column(Modifier.fillMaxSize().imePadding()) {
-        BarraTopo("Aula teórica", subtitulo = horarioTeorica(teorica), aoVoltar = aoVoltar)
+        BarraTopo(
+            "Aula teórica",
+            subtitulo = horarioTeorica(teorica),
+            aoVoltar = { if (mudou && !aGuardar) confirmarSaida = true else aoVoltar() },
+        )
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(16.dp)) {
             item {
                 Text(teorica.tema, style = MaterialTheme.typography.titleLarge.copy(lineBreak = LineBreak.Heading))

@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import pt.cadernetadigital.app.ui.theme.FormaBotao
 import pt.cadernetadigital.app.ui.theme.coresAcaoPrincipal
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -154,16 +155,18 @@ fun FichaAlunoScreen(item: AlunoComAulas?, aoVoltar: () -> Unit, aoRegistar: () 
         Surface(color = MaterialTheme.colorScheme.surface) {
             Column {
                 HorizontalDivider(color = Contorno)
+                // Margem mais curta: com letra grande, "Registar aula" fica numa linha.
+                val margem = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
                 Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(shape = FormaBotao, onClick = aoMarcar, modifier = Modifier.weight(1f).height(54.dp)) {
+                    OutlinedButton(shape = FormaBotao, onClick = aoMarcar, contentPadding = margem, modifier = Modifier.weight(1f).height(54.dp)) {
                         Icon(painterResource(R.drawable.ic_agenda), contentDescription = null)
                         Spacer(Modifier.width(8.dp))
-                        Text("Marcar aula", style = MaterialTheme.typography.titleSmall)
+                        Text("Marcar aula", style = MaterialTheme.typography.titleSmall, maxLines = 1)
                     }
-                    Button(shape = FormaBotao, colors = coresAcaoPrincipal(), onClick = aoRegistar, modifier = Modifier.weight(1f).height(54.dp)) {
+                    Button(shape = FormaBotao, colors = coresAcaoPrincipal(), onClick = aoRegistar, contentPadding = margem, modifier = Modifier.weight(1f).height(54.dp)) {
                         Icon(painterResource(R.drawable.ic_mais), contentDescription = null)
                         Spacer(Modifier.width(8.dp))
-                        Text("Registar aula", style = MaterialTheme.typography.titleSmall)
+                        Text("Registar aula", style = MaterialTheme.typography.titleSmall, maxLines = 1)
                     }
                 }
             }

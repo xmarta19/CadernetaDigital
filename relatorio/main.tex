@@ -1,0 +1,129 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[portuguese]{babel}
+\input{preambulo}
+\usepackage{tikz}
+\usetikzlibrary{positioning}
+\hypersetup{pdftitle={TAC M2 - Nota técnica}, pdfauthor={Marta Vieira}, pdflang={pt-PT}}
+% Ligação para um ficheiro do repositório.
+\newcommand{\repo}[2]{\href{https://github.com/xmarta19/CadernetaDigital/tree/main/#1}{#2}}
+
+\begin{document}
+\cabecalho{TAC -- M2 -- Nota técnica}{Caderneta Digital}
+  {Marta Vieira -- A046756 -- 2026/2027}
+
+\section{Problema e público-alvo}
+Tirar a carta demora meses e junta três realidades distintas: o aluno, o instrutor e a escola.
+A lei prevê, para a categoria B, 32 horas de condução e 500 quilómetros, registados num aparelho
+certificado que guarda quem conduziu, o dia, a hora, a duração e os quilómetros \cite{portaria}.
+Esse registo prova que a aula aconteceu. O que o aluno treinou, e o que ainda lhe falta treinar, fica de fora.
+
+Tirei a carta numa escola em que as marcações eram feitas à mão, em papel. Houve dias em que não tinha a certeza se
+tinha aula. Nas teóricas não sabia antes que tema ia ser dado.
+Os meus colegas passavam pelo mesmo. Perguntei à escola porque não havia um sistema para isto: o responsável de
+informática ainda não o tinha feito, mas a escola estava aberta a ter um, se o pudesse controlar.
+
+A Caderneta Digital é para os três: o \textbf{aluno}, que quer saber quando tem aula e o que lhe falta para ir a
+exame, o \textbf{instrutor}, que precisa de se lembrar de onde ficou cada aluno, e a \textbf{escola}, que marca as aulas e gere as contas.
+
+\section{Proposta de valor}
+O instrutor regista a aula no telemóvel, com uma nota de 1 a 5 por competência, mesmo sem rede.
+O aluno vê as aulas marcadas, o tema das próximas teóricas, o progresso nas 12 competências e se está ``pronto para exame''.
+A escola marca as aulas e vê os totais.
+
+\textbf{Medida.} Tempo que uma aula registada demora a chegar a quem precisa dela. Na minha escola, em papel, o aluno
+não tinha onde a consultar. Com a Caderneta Digital, uma aula registada sem rede apareceu no
+\repo{testes/instalacao/4-painel-diogo-25-aulas.png}{painel} cerca de 5~segundos depois de a rede voltar, e na
+\repo{testes/instalacao/5-app-inicio-aluno.png}{app do aluno}, com as notas.
+
+\textbf{O que isto permite concluir.} O instrutor regista a aula uma só vez, mesmo sem rede, e segundos depois de haver
+ligação o aluno e a escola veem a mesma informação. Assim, o aluno chega à aula seguinte a saber o que lhe falta treinar.
+
+\section{Soluções existentes}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{4.1cm}YY@{}}
+\toprule
+Solução & O que faz & Diferença \\
+\midrule
+Registo oficial das aulas \cite{portaria} & Guarda horas e quilómetros, com acesso do IMT & Sem competências. Continua a ser usado, a par da Caderneta Digital \\
+Total Drive \cite{totaldrive} & Agenda, alunos, pagamentos e progresso & Feita para o Reino Unido, com pagamentos \\
+Instructor -- Learner Progress \cite{learner} & Progresso por tema, agenda e uso sem rede & Só para Apple. Não refere acesso para alunos nem secretaria \\
+\bottomrule
+\end{tabularx}
+
+\smallskip
+O progresso e o uso sem rede já existem noutras aplicações. A Caderneta Digital junta os quatro perfis da escola no
+mesmo sítio, cada um só com o que lhe diz respeito.
+
+\section{Arquitetura e decisão técnica}
+A app Android (Kotlin, Jetpack Compose) serve o instrutor e o aluno. O painel web (JavaScript) serve a
+secretaria e o admin. Os dados estão no Cloud Firestore, e as regras do Firestore decidem no servidor
+o que cada perfil pode ler e escrever.
+
+\begin{figure}[htbp]
+  \centering
+  \input{figuras/arquitetura}
+  \caption{Percurso de uma aula. As marcações (a tracejado) só funcionam com rede.}
+\end{figure}
+
+\textbf{Decisão: onde gravar primeiro a aula.} Cada aula altera pelo menos três documentos: a aula, o resumo do aluno e as
+estatísticas do instrutor. Têm de mudar juntos, por isso são gravados numa transação.
+
+\smallskip
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{3.1cm}YY@{}}
+\toprule
+Critério & A. Direto no Firestore & B. Room e depois Firestore \\
+\midrule
+Registar sem rede & Não: as transações falham sem ligação \cite{fs-transacoes} & Sim: fica no telemóvel e é enviada depois \\
+Totais certos & Sim, com a transação & Sim, com a mesma transação no envio \\
+App fechada antes do envio & A aula não fica guardada & O WorkManager guarda o pedido e volta a tentar \cite{offline-first} \\
+Complexidade & Menor & Maior: base de dados local e envio em segundo plano \\
+\bottomrule
+\end{tabularx}
+
+\smallskip
+O Firestore também tem uma cache própria, que envia as alterações quando a rede volta \cite{fs-offline}. As
+transações precisam sempre de ligação. Escolhi a \textbf{B}, porque a aula acontece na estrada, onde a rede pode falhar.
+O \texttt{SyncWorker} envia as aulas pendentes, e cada aula conta uma só vez, porque a
+transação verifica primeiro se ela já existe. As marcações só funcionam com rede, para cada hora ficar
+com uma só pessoa.
+
+\section{Testes e evidências}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{4.2cm}YY>{\raggedright\arraybackslash}p{3.1cm}@{}}
+\toprule
+Caso & Esperado & Observado & Evidência \\
+\midrule
+\textbf{Normal:} o instrutor marca uma aula & Aparece no painel sem recarregar & Como esperado & \repo{testes/instalacao/1-painel-aula-marcada.png}{Captura do painel} \\
+\textbf{Falha:} acessos indevidos com cada perfil & Recusados pelas regras & 73 de 73 testes passam & \repo{testes/regras/resultado.png}{Captura}, \repo{testes/regras}{testes} \\
+\textbf{Recuperação:} aula registada sem rede & Guardada no telemóvel e enviada quando a rede volta & Enviada em cerca de 5~s, o aluno passa de 24 para 25 aulas & \repo{testes/instalacao/2-app-sem-rede.png}{Sem rede}, \repo{testes/instalacao/4-painel-diogo-25-aulas.png}{depois de enviar} \\
+\bottomrule
+\end{tabularx}
+
+\smallskip
+Há ainda 108 testes unitários, e a tabela completa está em \repo{testes}{\texttt{testes/README.md}}. Para confirmar que os testes das
+regras apanham falhas, foram estragadas 74 cópias das regras, uma de cada vez.
+
+\textbf{Limitações.} Todos os dados são fictícios e a app foi testada num emulador. As 12 competências são
+fixas, e uma melhoria seria cada escola definir as suas. Os avisos podem chegar atrasados
+com a app fechada, porque são gerados no telemóvel. O painel precisa sempre de ligação.
+
+\section{Contributo próprio e uso de IA}
+\textbf{Reutilizado:} bibliotecas Android Jetpack, Firebase, a letra Atkinson Hyperlegible Next e o modelo deste documento.
+\textbf{Desenvolvido:} a app, o painel, as regras do Firestore, os scripts e os testes. As instruções para instalar e
+repetir a demonstração estão no \repo{README.md}{\texttt{README.md}}, no commit indicado na entrega.
+
+\textbf{Dificuldade.} Decidir o que se pode fazer sem rede. Comecei com dois modos de gravar as aulas, à escolha do
+instrutor, que assim tinha de pensar na rede. Agora a app decide sozinha, com uma pergunta: se isto chegar mais tarde ao
+servidor, há problema? Uma aula já dada pode esperar. Uma marcação precisa de resposta imediata, porque outra pessoa pode querer a mesma hora.
+
+\textbf{Uso de IA.} Usei o Claude Code como apoio ao desenvolvimento, no código, nos testes e na escrita. Os requisitos
+e as decisões sobre o funcionamento da app foram meus.
+
+\textbf{Uma sugestão que corrigi.} Para as contas com email, a IA propôs que a secretaria criasse a conta com uma
+password inicial e a desse à pessoa. Não aceitei, porque a escola ficava a saber a password de cada um. A solução passou
+a ser um código de ativação: a escola dá o código e a pessoa escolhe a sua password. Verifiquei ao ativar uma conta
+de aluno com um código, e há um teste que confirma que só quem entra com o email certo consegue ler o código
+(\repo{testes/regras/sem-acesso.test.js}{\texttt{sem-acesso.test.js}}).
+
+\small
+\bibliographystyle{plain}
+\bibliography{referencias}
+\end{document}

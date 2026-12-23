@@ -44,13 +44,19 @@ class UserRepository(
     suspend fun obterUtilizador(conta: FirebaseUser): Utilizador {
         val doc = firestore.collection(USERS).document(conta.uid).get(Source.SERVER).await()
         val utilizador = if (doc.exists()) {
-            if (doc.getBoolean("ativo") == false) throw ContaDesativadaException()
+            if (doc.simNao("ativo") == false) throw ContaDesativadaException()
             paraUtilizador(conta.uid, doc) ?: throw SemAcessoException()
         } else {
             criarAPartirDoConvite(conta)
         }
         preferencias.guardarUtilizador(utilizador)
         return utilizador
+    }
+
+    /** A escola não desativou a conta. Lê do servidor. */
+    suspend fun contaAtiva(uid: String): Boolean {
+        val doc = firestore.collection(USERS).document(uid).get(Source.SERVER).await()
+        return doc.exists() && doc.simNao("ativo") != false
     }
 
     private suspend fun criarAPartirDoConvite(conta: FirebaseUser): Utilizador {
@@ -89,7 +95,7 @@ class UserRepository(
     suspend fun ativar(conta: FirebaseUser, codigoEscrito: String): Utilizador {
         val existente = firestore.collection(USERS).document(conta.uid).get(Source.SERVER).await()
         if (existente.exists()) {
-            if (existente.getBoolean("ativo") == false) throw ContaDesativadaException()
+            if (existente.simNao("ativo") == false) throw ContaDesativadaException()
             return (paraUtilizador(conta.uid, existente) ?: throw SemAcessoException())
                 .also(preferencias::guardarUtilizador)
         }
@@ -125,12 +131,12 @@ class UserRepository(
     }
 
     private fun paraUtilizador(uid: String, doc: DocumentSnapshot): Utilizador? {
-        val perfil = Perfil.deValor(doc.getString("role")) ?: return null
+        val perfil = Perfil.deValor(doc.texto("role")) ?: return null
         return Utilizador(
             uid = uid,
-            nome = doc.getString("nome") ?: "",
+            nome = doc.texto("nome") ?: "",
             perfil = perfil,
-            instrutorId = doc.getString("instrutorId"),
+            instrutorId = doc.texto("instrutorId"),
         )
     }
 
@@ -139,7 +145,7 @@ class UserRepository(
         // O filtro por instrutorId é obrigatório: as regras recusam consultas sem ele.
         firestore.collection(USERS).whereEqualTo("instrutorId", instrutorId).ouvir { docs ->
             // Alunos desativados pela escola não aparecem ao instrutor.
-            docs.filter { it.getBoolean("ativo") != false }
+            docs.filter { it.simNao("ativo") != false }
                 .mapNotNull { paraUtilizador(it.id, it) }
                 .filter { it.perfil == Perfil.ALUNO }
                 .sortedBy { it.nome.lowercase() }

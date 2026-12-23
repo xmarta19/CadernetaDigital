@@ -60,14 +60,15 @@ abstract class AulaDao {
     @Query("SELECT * FROM aulas WHERE instrutorId = :instrutorId ORDER BY data")
     abstract fun observarDoInstrutor(instrutorId: String): Flow<List<AulaEntity>>
 
-    @Query("SELECT * FROM aulas WHERE alunoId = :alunoId ORDER BY data")
-    abstract suspend fun doAluno(alunoId: String): List<AulaEntity>
+    @Query("SELECT * FROM aulas WHERE instrutorId = :instrutorId AND estado = 'PENDENTE' ORDER BY criadoEm")
+    abstract suspend fun pendentes(instrutorId: String): List<AulaEntity>
 
-    @Query("SELECT * FROM aulas WHERE estado = 'PENDENTE' ORDER BY criadoEm")
-    abstract suspend fun pendentes(): List<AulaEntity>
+    @Query("SELECT COUNT(*) FROM aulas WHERE instrutorId = :instrutorId AND estado = 'PENDENTE'")
+    abstract fun contarPendentes(instrutorId: String): Flow<Int>
 
-    @Query("SELECT COUNT(*) FROM aulas WHERE estado = 'PENDENTE'")
-    abstract fun contarPendentes(): Flow<Int>
+    /** Marcações com uma aula registada que ainda só está no telemóvel (por enviar ou recusada). */
+    @Query("SELECT marcacaoId FROM aulas WHERE instrutorId = :instrutorId AND estado != 'SINCRONIZADA' AND marcacaoId IS NOT NULL")
+    abstract suspend fun marcacoesPorEnviar(instrutorId: String): List<String>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     abstract suspend fun guardar(aula: AulaEntity)
@@ -77,6 +78,19 @@ abstract class AulaDao {
 
     @Query("UPDATE aulas SET estado = 'SINCRONIZADA' WHERE id = :id")
     abstract suspend fun marcarSincronizada(id: String)
+
+    @Query("UPDATE aulas SET estado = 'RECUSADA' WHERE id = :id AND estado = 'PENDENTE'")
+    abstract suspend fun marcarRecusada(id: String)
+
+    @Query("UPDATE aulas SET estado = 'PENDENTE' WHERE id = :id AND estado = 'RECUSADA'")
+    abstract suspend fun repetir(id: String)
+
+    /** A aula deixa a marcação de onde veio, que ainda está para acontecer. */
+    @Query("UPDATE aulas SET estado = 'PENDENTE', data = :agora, criadoEm = :agora, marcacaoId = NULL WHERE id = :id AND estado = 'RECUSADA'")
+    abstract suspend fun repetirComData(id: String, agora: Long)
+
+    @Query("DELETE FROM aulas WHERE id = :id AND estado = 'RECUSADA'")
+    abstract suspend fun apagarRecusada(id: String)
 
     @Query("DELETE FROM aulas WHERE instrutorId = :instrutorId AND estado = 'SINCRONIZADA'")
     protected abstract suspend fun apagarSincronizadas(instrutorId: String)
@@ -91,21 +105,22 @@ abstract class AulaDao {
         guardarVarias(doServidor)
     }
 
-    @Query("DELETE FROM aulas")
-    abstract suspend fun apagarTudo()
+    /** Ao limpar o telemóvel: o que ainda não chegou ao servidor fica, ligado ao instrutor que o registou. */
+    @Query("DELETE FROM aulas WHERE estado = 'SINCRONIZADA'")
+    abstract suspend fun apagarEnviadas()
 }
 
 @Dao
 abstract class PresencasDao {
 
-    @Query("SELECT * FROM presencas")
-    abstract fun observar(): Flow<List<PresencasEntity>>
+    @Query("SELECT * FROM presencas WHERE instrutorId = :instrutorId")
+    abstract fun observarDoInstrutor(instrutorId: String): Flow<List<PresencasEntity>>
 
-    @Query("SELECT * FROM presencas")
-    abstract suspend fun porEnviar(): List<PresencasEntity>
+    @Query("SELECT * FROM presencas WHERE instrutorId = :instrutorId AND estado = 'PENDENTE'")
+    abstract suspend fun pendentes(instrutorId: String): List<PresencasEntity>
 
-    @Query("SELECT COUNT(*) FROM presencas")
-    abstract fun contar(): Flow<Int>
+    @Query("SELECT COUNT(*) FROM presencas WHERE instrutorId = :instrutorId AND estado = 'PENDENTE'")
+    abstract fun contarPendentes(instrutorId: String): Flow<Int>
 
     @Query("SELECT * FROM presencas WHERE teoricaId = :teoricaId")
     protected abstract suspend fun ler(teoricaId: String): PresencasEntity?
@@ -114,14 +129,21 @@ abstract class PresencasDao {
     protected abstract suspend fun guardar(presencas: PresencasEntity)
 
     @Transaction
-    open suspend fun juntar(teoricaId: String, mudancas: MudancasTeorica, agora: Long) {
-        guardar(PresencasEntity.deModelo(teoricaId, mudancas.depoisDe(ler(teoricaId)?.paraModelo()), agora))
+    open suspend fun juntar(teoricaId: String, instrutorId: String, mudancas: MudancasTeorica, agora: Long) {
+        guardar(PresencasEntity.deModelo(teoricaId, instrutorId, mudancas.depoisDe(ler(teoricaId)?.paraModelo()), agora))
     }
 
     /** Só sai se não houver mudanças mais novas, feitas durante o envio. */
     @Query("DELETE FROM presencas WHERE teoricaId = :teoricaId AND guardadoEm = :guardadoEm")
     abstract suspend fun apagarEnviada(teoricaId: String, guardadoEm: Long)
 
-    @Query("DELETE FROM presencas")
-    abstract suspend fun apagarTudo()
+    /** Como em [apagarEnviada], as mudanças feitas durante o envio continuam por enviar. */
+    @Query("UPDATE presencas SET estado = 'RECUSADA' WHERE teoricaId = :teoricaId AND guardadoEm = :guardadoEm")
+    abstract suspend fun marcarRecusada(teoricaId: String, guardadoEm: Long)
+
+    @Query("UPDATE presencas SET estado = 'PENDENTE' WHERE teoricaId = :teoricaId AND estado = 'RECUSADA'")
+    abstract suspend fun repetir(teoricaId: String)
+
+    @Query("DELETE FROM presencas WHERE teoricaId = :teoricaId AND estado = 'RECUSADA'")
+    abstract suspend fun apagarRecusada(teoricaId: String)
 }

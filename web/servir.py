@@ -30,7 +30,12 @@ class Pedidos(http.server.SimpleHTTPRequestHandler):
         super().end_headers()
 
 
+class Servidor(http.server.ThreadingHTTPServer):
+    # O painel pede muitos ficheiros de uma vez: com a fila normal (5), alguns pedidos eram recusados.
+    request_queue_size = 64
+
+
 if __name__ == "__main__":
-    with http.server.ThreadingHTTPServer(("localhost", PORTA), Pedidos) as servidor:
+    with Servidor(("localhost", PORTA), Pedidos) as servidor:
         print(f"Painel em http://localhost:{PORTA}")
         servidor.serve_forever()

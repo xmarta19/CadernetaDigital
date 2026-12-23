@@ -25,6 +25,7 @@ data class AlunoEntity(
  * Aula guardada no telemóvel.
  * - PENDENTE: ainda não chegou ao Firestore.
  * - SINCRONIZADA: já está no Firestore (veio de lá ou o Worker enviou-a).
+ * - RECUSADA: as regras do Firestore não a aceitaram. O instrutor envia-a outra vez ou apaga-a.
  */
 @Entity(tableName = "aulas", indices = [Index("instrutorId"), Index("alunoId"), Index("estado")])
 data class AulaEntity(
@@ -59,6 +60,7 @@ data class AulaEntity(
     companion object {
         const val PENDENTE = "PENDENTE"
         const val SINCRONIZADA = "SINCRONIZADA"
+        const val RECUSADA = "RECUSADA"
 
         fun deModelo(aula: Aula, estado: String) = AulaEntity(
             id = aula.id,
@@ -105,7 +107,7 @@ data class MarcacaoEntity(
     }
 }
 
-/** Presenças e sumário de uma teórica por enviar. A linha sai quando chegam ao Firestore. */
+/** Presenças e sumário de uma teórica por enviar (ou recusados, como nas aulas). A linha sai quando chegam ao Firestore. */
 @Entity(tableName = "presencas")
 data class PresencasEntity(
     @PrimaryKey val teoricaId: String,
@@ -114,14 +116,17 @@ data class PresencasEntity(
     val remover: String,
     val sumario: String?,
     val guardadoEm: Long,
+    /** Quem marcou as presenças (versão 7 da base de dados). */
+    @ColumnInfo(defaultValue = "") val instrutorId: String,
+    @ColumnInfo(defaultValue = AulaEntity.PENDENTE) val estado: String = AulaEntity.PENDENTE,
 ) {
     fun paraModelo() = MudancasTeorica(ids(adicionar), ids(remover), sumario)
 
     companion object {
         private fun ids(texto: String) = texto.split(",").filter { it.isNotEmpty() }.toSet()
 
-        fun deModelo(teoricaId: String, m: MudancasTeorica, guardadoEm: Long) =
-            PresencasEntity(teoricaId, m.adicionar.joinToString(","), m.remover.joinToString(","), m.sumario, guardadoEm)
+        fun deModelo(teoricaId: String, instrutorId: String, m: MudancasTeorica, guardadoEm: Long) =
+            PresencasEntity(teoricaId, m.adicionar.joinToString(","), m.remover.joinToString(","), m.sumario, guardadoEm, instrutorId)
     }
 }
 

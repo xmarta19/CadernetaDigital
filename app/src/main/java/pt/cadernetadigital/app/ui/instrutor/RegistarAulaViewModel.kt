@@ -1,7 +1,9 @@
 package pt.cadernetadigital.app.ui.instrutor
 
+import android.os.Bundle
 import android.os.SystemClock
 import android.util.Log
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.createSavedStateHandle
@@ -15,7 +17,10 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import pt.cadernetadigital.app.AppContainer
 import pt.cadernetadigital.app.CadernetaApp
+import pt.cadernetadigital.app.data.local.avaliacoesParaTexto
+import pt.cadernetadigital.app.data.local.textoParaAvaliacoes
 import pt.cadernetadigital.app.model.Aula
+import pt.cadernetadigital.app.model.aindaNaoComecou
 import pt.cadernetadigital.app.model.validarAula
 import java.util.UUID
 
@@ -35,6 +40,8 @@ data class RegistoEstado(
  *
  * O ID da aula (UUID) é criado quando o ecrã abre e não muda. Se a gravação falhar e o instrutor
  * carregar outra vez em Guardar, é a mesma aula: nunca fica duplicada.
+ *
+ * Se o Android fechar a app em segundo plano, o registo volta como estava, com o mesmo ID e a mesma hora.
  */
 class RegistarAulaViewModel(
     private val alunoId: String,
@@ -44,21 +51,44 @@ class RegistarAulaViewModel(
     /** Aulas seguidas marcadas na agenda (1 se não veio da agenda). */
     aulasMarcadas: Int,
     private val container: AppContainer,
+    handle: SavedStateHandle,
 ) : ViewModel() {
 
-    private val aulaId = UUID.randomUUID().toString()
+    private val guardado: Bundle? = handle[REGISTO]
+
+    private val aulaId = guardado?.getString("aulaId") ?: UUID.randomUUID().toString()
 
     // Vinda da agenda, a aula fica com a hora marcada. Senão, com a hora em que o ecrã abriu.
-    private val inicioAula = inicioMarcado ?: System.currentTimeMillis()
+    private val inicioAula = guardado?.getLong("inicio") ?: inicioMarcado ?: System.currentTimeMillis()
 
     // Para medir o tempo de registo (meta: menos de 30 segundos).
     private val abertoEm = SystemClock.elapsedRealtime()
 
-    // Começa com 60 minutos, ou com a primeira duração rápida da escola se 60 não for uma delas.
+    // Começa com as aulas marcadas na agenda, até ao máximo da escola.
     private val _estado = MutableStateFlow(
-        RegistoEstado(numeroAulas = aulasMarcadas.coerceIn(1, container.definicoes.value.maxSeguidas)),
+        if (guardado == null) RegistoEstado(numeroAulas = aulasMarcadas.coerceIn(1, container.definicoes.value.maxSeguidas))
+        else RegistoEstado(
+            numeroAulas = guardado.getInt("numeroAulas"),
+            notas = textoParaAvaliacoes(guardado.getString("notas").orEmpty()),
+            observacoes = guardado.getString("observacoes").orEmpty(),
+            guardada = guardado.getBoolean("guardada"),
+        ),
     )
     val estado: StateFlow<RegistoEstado> = _estado.asStateFlow()
+
+    init {
+        handle.setSavedStateProvider(REGISTO) {
+            val e = _estado.value
+            Bundle().apply {
+                putString("aulaId", aulaId)
+                putLong("inicio", inicioAula)
+                putInt("numeroAulas", e.numeroAulas)
+                putString("notas", avaliacoesParaTexto(e.notas))
+                putString("observacoes", e.observacoes)
+                putBoolean("guardada", e.guardada)
+            }
+        }
+    }
 
     val inicio: Long get() = inicioAula
 
@@ -80,7 +110,7 @@ class RegistarAulaViewModel(
             _estado.update { it.copy(erro = erro) }
             return
         }
-        if (inicioAula > System.currentTimeMillis() + MARGEM_RELOGIO_MS) {
+        if (aindaNaoComecou(inicioAula, System.currentTimeMillis())) {
             _estado.update { it.copy(erro = "Esta aula ainda não começou. Regista-a depois da hora marcada.") }
             return
         }
@@ -117,8 +147,7 @@ class RegistarAulaViewModel(
         private const val TAG = "RegistarAula"
         const val TAG_TEMPO = "TempoRegisto"
 
-        /** Folga para relógios de telemóvel um pouco adiantados (as regras do Firestore usam a mesma). */
-        private const val MARGEM_RELOGIO_MS = 10 * 60 * 1000L
+        private const val REGISTO = "registo"
 
         val Factory = viewModelFactory {
             initializer {
@@ -128,7 +157,7 @@ class RegistarAulaViewModel(
                 val marcacaoId = args.get<String>("marcacao")?.takeIf { it.isNotBlank() }
                 val inicio = args.get<Long>("inicio")?.takeIf { it > 0 }
                 val aulas = args.get<Int>("aulas") ?: 1
-                RegistarAulaViewModel(alunoId, marcacaoId, inicio, aulas, app.container)
+                RegistarAulaViewModel(alunoId, marcacaoId, inicio, aulas, app.container, args)
             }
         }
     }

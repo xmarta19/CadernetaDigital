@@ -31,6 +31,24 @@ class HorarioEscolaTest {
     }
 
     @Test
+    fun diasDaAgenda_mostraDiasFechadosComAulasEDiasPassadosPorRegistar() {
+        val horario = DefinicoesEscola.HORARIO_PADRAO
+        fun dias(comAulas: Set<LocalDate> = emptySet(), porRegistar: Set<LocalDate> = emptySet()) =
+            HorarioEscola.diasDaAgenda(sabado, 3, horario, comAulas, porRegistar)
+        val sexta = sabado.minusDays(1)
+
+        assertEquals(listOf(sabado, domingo.plusDays(1), domingo.plusDays(2)), dias())
+        assertEquals(listOf(sabado, domingo, domingo.plusDays(1)), dias(comAulas = setOf(domingo)))
+        assertEquals(listOf(sexta, sabado, domingo.plusDays(1)), dias(porRegistar = setOf(sexta, sabado)))
+        // Só a última semana, e no máximo 2 dias.
+        assertEquals(sabado, dias(porRegistar = setOf(sabado.minusDays(8))).first())
+        assertEquals(
+            listOf(sabado.minusDays(2), sexta, sabado),
+            dias(porRegistar = setOf(sabado.minusDays(3), sabado.minusDays(2), sexta)),
+        )
+    }
+
+    @Test
     fun inicioDoBloco_usaAHoraDePortugal() {
         // Inverno: Portugal está em UTC+0
         assertEquals(

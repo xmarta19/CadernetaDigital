@@ -13,12 +13,13 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import pt.cadernetadigital.app.model.EstadoMarcacao
 import pt.cadernetadigital.app.model.Marcacao
 import pt.cadernetadigital.app.model.grupoSeguido
-import pt.cadernetadigital.app.ui.dataEHora
+import pt.cadernetadigital.app.ui.horarioDasAulas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -94,6 +95,7 @@ fun InstrutorApp(aoSair: () -> Unit) {
     val contexto = LocalContext.current
     val escopo = rememberCoroutineScope()
     var porCancelar by remember { mutableStateOf<Marcacao?>(null) }
+    var verRecusados by rememberSaveable { mutableStateOf(false) }
 
     // Mensagens curtas depois das ações na agenda ("Aula marcada", "Sem internet"...).
     LaunchedEffect(estado.mensagem) {
@@ -103,7 +105,9 @@ fun InstrutorApp(aoSair: () -> Unit) {
         }
     }
 
-    porCancelar?.let { m ->
+    // Se entretanto saiu da agenda, já não há nada a cancelar.
+    porCancelar?.takeIf { it in estado.marcacoes }?.let { m ->
+        val grupo = grupoSeguido(m, estado.marcacoes)
         val pedido = m.estado == EstadoMarcacao.PEDIDA
         val proposta = m.estado == EstadoMarcacao.PROPOSTA
         AlertDialog(
@@ -117,9 +121,9 @@ fun InstrutorApp(aoSair: () -> Unit) {
                     },
                 )
             },
-            text = { Text("${estado.nomeDoAluno(m.alunoId)} - ${dataEHora(m.inicio)}. O horário fica livre.") },
+            text = { Text("${estado.nomeDoAluno(m.alunoId)} - ${horarioDasAulas(grupo.first().inicio, grupo.size)}. O horário fica livre.") },
             confirmButton = {
-                TextButton(onClick = { instrutorVm.cancelar(m); porCancelar = null }) {
+                TextButton(onClick = { instrutorVm.cancelar(m); porCancelar = null }, enabled = !estado.aGravar) {
                     Text(
                         when {
                             pedido -> "Recusar"
@@ -131,6 +135,15 @@ fun InstrutorApp(aoSair: () -> Unit) {
                 }
             },
             dismissButton = { TextButton(onClick = { porCancelar = null }) { Text("Voltar") } },
+        )
+    }
+
+    if (verRecusados && !estado.aCarregar) {
+        JanelaRecusados(
+            estado,
+            aoRepetir = instrutorVm::repetirRecusado,
+            aoApagar = instrutorVm::apagarRecusado,
+            aoFechar = { verRecusados = false },
         )
     }
 
@@ -168,8 +181,9 @@ fun InstrutorApp(aoSair: () -> Unit) {
                                 aoAbrirTeorica = { nav.abrir(RotasInstrutor.teorica(it)) },
                                 aoProporOutra = { r -> nav.abrir(RotasInstrutor.marcar(r.alunoId, proposta = true)) },
                                 aoFecharResposta = instrutorVm::fecharResposta,
+                                aoVerRecusados = { verRecusados = true },
                             )
-                            1 -> AlunosScreen(estado, aoAbrirAluno = { nav.abrir(RotasInstrutor.ficha(it)) })
+                            1 -> AlunosScreen(estado, aoAbrirAluno = { nav.abrir(RotasInstrutor.ficha(it)) }, aoVerRecusados = { verRecusados = true })
                             else -> DefinicoesScreen(
                                 estado = estado,
                                 aoSair = aoSair,
@@ -284,7 +298,7 @@ private fun DefinicoesScreen(
             BotaoFicha(gerarFicha)
             CartaoNotificacoes(instrutor = true)
 
-            // Sair apaga os dados do telemóvel. Com aulas pendentes, perdiam-se: por isso não deixa.
+            // As aulas pendentes só se enviam com a sessão deste instrutor: por isso não deixa sair.
             if (estado.pendentes > 0) {
                 Text(
                     "Há aulas por sincronizar. Liga a internet e espera que sejam enviadas antes de terminar a sessão.",

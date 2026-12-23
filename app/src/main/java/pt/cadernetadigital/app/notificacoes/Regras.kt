@@ -173,7 +173,7 @@ fun eventosAluno(uid: String, marcacoes: List<Marcacao>, avisos: List<Aviso>, an
 
 /**
  * O que mudou para o instrutor: pedidos novos, respostas às propostas (aceite, recusada, sem resposta)
- * e aulas que acabaram sem registo. [registadas] são as marcações com aula ainda por enviar.
+ * e aulas que acabaram sem registo. [registadas] são as marcações com aula ainda por enviar ou recusada.
  */
 fun eventosInstrutor(
     uid: String,

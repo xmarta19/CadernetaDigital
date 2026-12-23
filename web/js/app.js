@@ -1,7 +1,7 @@
 // Painel web da escola (secretaria e admin): login, dados em tempo real e navegação por "#".
 import {
   auth, db, onAuthStateChanged, signInWithEmailAndPassword, signInWithPopup, GoogleAuthProvider, signOut,
-  doc, getDoc, collection, onSnapshot, writeBatch,
+  doc, getDoc, collection, query, where, onSnapshot,
 } from "./firebase.js";
 import { esc, iniciais, DEFINICOES_PADRAO, grupoSeguido, caducou } from "./util.js";
 import { paginaResumo } from "./paginas/resumo.js";
@@ -13,7 +13,8 @@ import { paginaConvites } from "./paginas/convites.js";
 import { paginaEscola } from "./paginas/escola.js";
 import { paginaExames } from "./paginas/exames.js";
 import { paginaTeoricas } from "./paginas/teoricas.js";
-import { sincronizarNomes } from "./acoes.js";
+import { travarCliques } from "./paginas/comum.js";
+import { gravar, sincronizarNomes } from "./acoes.js";
 
 const raiz = document.getElementById("app");
 
@@ -21,7 +22,7 @@ const raiz = document.getElementById("app");
  * Estado partilhado por todas as páginas. É atualizado em tempo real pelo Firestore.
  * A secretaria não lê as aulas (têm as notas): usa os resumos e as estatísticas.
  */
-export const dados = {
+const semDados = () => ({
   eu: null, // { uid, nome, role }
   users: [],
   todasMarcacoes: [], // como vêm do Firestore, com as propostas caducadas
@@ -36,17 +37,29 @@ export const dados = {
   nomes: [], // nomes dos alunos que os instrutores podem ler (nomes/{uid})
   ativacoes: [], // códigos de ativação de quem entra com email e password
   definicoes: null, // documento escola/definicoes (null = ainda não foi guardado)
-};
+});
+export const dados = semDados();
 
 /** Definições da escola, com os valores por omissão no que faltar. */
-export const definicoes = () => ({ ...DEFINICOES_PADRAO, ...(dados.definicoes ?? {}) });
+export const definicoes = () => ({
+  ...DEFINICOES_PADRAO,
+  ...Object.fromEntries(Object.entries(dados.definicoes ?? {}).filter(([, v]) => v !== null)),
+});
 
 let pararDeOuvir = [];
-/** Coleções que já chegaram pelo menos uma vez desde o login. */
+/** O que se está a ouvir desde o login, e o que já chegou pelo menos uma vez. */
+const aOuvir = new Set();
 const carregadas = new Set();
 
+export const SEM_NOME = "Sem nome";
+
+/** Devolve uma função que diz se no painel ainda está a mesma pessoa. */
+export const mesmaPessoa = () => {
+  const uid = dados.eu?.uid;
+  return () => dados.eu?.uid === uid;
+};
 export const eAdmin = () => dados.eu?.role === "admin";
-export const nomeDe = (uid) => dados.users.find((u) => u.id === uid)?.nome ?? "Sem nome";
+export const nomeDe = (uid) => dados.users.find((u) => u.id === uid)?.nome ?? SEM_NOME;
 export const alunos = () => dados.users.filter((u) => u.role === "aluno").sort((a, b) => a.nome.localeCompare(b.nome));
 export const instrutores = () => dados.users.filter((u) => u.role === "instrutor").sort((a, b) => a.nome.localeCompare(b.nome));
 /** Perfil com acesso (a escola pode desativar alguém sem apagar os dados). */
@@ -71,6 +84,11 @@ export const teoricasDe = (alunoId) => dados.teoricas.filter((t) => t.presencas?
 export const numTeoricas = (alunoId) =>
   teoricasDe(alunoId).reduce((n, t) => n + (definicoes().teoricasPorHora ? t.blocos : 1), 0);
 export const codigoAprovado = (alunoId) => codigos().some((e) => e.alunoId === alunoId && e.resultado === "APROVADO");
+/** Exame de código do aluno a esta hora, ainda sem resultado. Conta-se 1 hora de exame. */
+export const codigoNaHora = (alunoId, inicio, horas) => codigos().find((e) =>
+  e.alunoId === alunoId && !e.resultado && e.inicio < inicio + horas * 3_600_000 && e.inicio + 3_600_000 > inicio);
+/** Pessoa a quem a escola tirou o acesso, talvez já com uma janela aberta. */
+export const semAcesso = (uid) => !estaAtivo(dados.users.find((u) => u.id === uid));
 /** Exames que já começaram e ainda não têm resultado, do mais antigo para o mais recente. */
 export const examesPorRegistar = () =>
   dados.exames.filter((e) => !e.resultado && e.inicio <= Date.now()).sort((a, b) => a.inicio - b.inicio);
@@ -102,25 +120,34 @@ export const ocupados = (instrutorId) => new Set([
 export const pedidosPorResponder = () =>
   dados.marcacoes.filter((m) => m.estado === "PEDIDA" && m.inicio > Date.now()).sort((a, b) => a.inicio - b.inicio);
 
-/** Mensagem curta no fundo do ecrã. */
+/** Mensagem curta no fundo do ecrã. As compridas ficam mais tempo. */
 export function avisar(texto) {
   const el = document.getElementById("aviso");
   el.textContent = texto;
   el.hidden = false;
   clearTimeout(avisar.t);
-  avisar.t = setTimeout(() => (el.hidden = true), 3500);
+  avisar.t = setTimeout(() => (el.hidden = true), Math.min(30_000, Math.max(3500, texto.length * 70)));
 }
+
+const semRede = (e) => /unavailable|network/.test(e?.code ?? "") || e?.message === "demorou";
 
 /** Mensagem de erro do Firebase em português. */
 export function mensagemDeErro(e) {
   const codigo = e?.code ?? "";
   if (codigo.includes("permission-denied")) return "Sem permissão para esta ação. Confirma se entraste com a conta certa.";
-  if (codigo.includes("unavailable") || codigo.includes("network")) return "Sem ligação. Tenta outra vez.";
+  if (e?.message === "demorou") return "A ligação está lenta. Vê se ficou feito antes de repetir.";
+  if (semRede(e)) return "Sem ligação. Tenta outra vez.";
   if (e?.message === "ocupado") return "Esse horário já está ocupado. Escolhe outro bloco livre.";
+  if (e?.message === "passou") return "Essa hora já passou. Escolhe outra.";
+  if (e?.message === "mudou") return "Isto mudou entretanto. Vê como está agora.";
   return "Não foi possível concluir. Tenta outra vez.";
 }
 
 // Login
+
+const CONTA_DESATIVADA = "A tua conta foi desativada. Fala com a administração da escola.";
+const SEM_ACESSO = "Esta conta não tem acesso. Pede um convite à escola.";
+const A_CARREGAR = `<p class="a-carregar">A carregar...</p>`;
 
 const OLHO_PATH = `<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/>`;
 const svgOlho = (extra = "") => `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${OLHO_PATH}${extra}</svg>`;
@@ -195,30 +222,61 @@ async function lerPerfil(user) {
   const perfil = { nome: c.nome, role: c.role, email };
   if (c.instrutorId) perfil.instrutorId = c.instrutorId;
   // Perfil criado e convite apagado juntos: o convite não volta a servir (as regras exigem as duas coisas).
-  const lote = writeBatch(db);
-  lote.set(ref, perfil);
-  lote.delete(refConvite);
-  await lote.commit();
+  await gravar((t) => {
+    t.set(ref, perfil);
+    t.delete(refConvite);
+  });
   return perfil;
 }
 
-onAuthStateChanged(auth, async (user) => {
+/** Esquece tudo o que era da pessoa anterior. */
+function limpar() {
   pararDeOuvir.forEach((parar) => parar());
   pararDeOuvir = [];
+  aOuvir.clear();
   carregadas.clear();
-  if (!user) {
-    dados.eu = null;
-    return mostrarLogin();
-  }
+  clearTimeout(entrar.prazo);
+  clearTimeout(desenhar.prazo);
+  clearTimeout(manterNomes.t);
+  Object.assign(dados, semDados());
+  paginaAtiva = null;
+  fecharJanelas();
+  document.getElementById("aviso").hidden = true;
+}
+
+function fecharJanelas() {
+  document.querySelectorAll("dialog[open]").forEach((d) => d.close());
+}
+
+function mostrarSemLigacao(user) {
+  raiz.innerHTML = `
+    <main class="login">
+      <div class="cartao">
+        <div class="marca">${logo()}<span>Caderneta Digital</span></div>
+        <div class="erro" role="alert">Sem ligação à internet.</div>
+        <button class="botao largo" type="button" id="tentar">Tentar outra vez</button>
+      </div>
+    </main>`;
+  document.getElementById("tentar").addEventListener("click", () => entrar(user));
+}
+
+async function entrar(user) {
+  limpar();
+  const vez = entrar.vez = (entrar.vez ?? 0) + 1;
+  if (!user) return mostrarLogin();
+  raiz.innerHTML = A_CARREGAR;
+  // Se a rede cair a meio nada falha: fica só à espera. O desenhar() abre a página se os dados ainda chegarem.
+  entrar.prazo = setTimeout(() => mostrarSemLigacao(user), 10_000);
   try {
     const perfil = await lerPerfil(user);
+    if (vez !== entrar.vez || auth.currentUser?.uid !== user.uid) return; // saiu, entrou outra pessoa ou tentou outra vez
     if (!perfil) {
       await signOut(auth);
-      return mostrarLogin("Esta conta não tem acesso. Pede um convite à escola.");
+      return mostrarLogin(SEM_ACESSO);
     }
     if (perfil.ativo === false) {
       await signOut(auth);
-      return mostrarLogin("A tua conta foi desativada. Fala com a administração da escola.");
+      return mostrarLogin(CONTA_DESATIVADA);
     }
     if (perfil.role !== "secretaria" && perfil.role !== "admin") {
       await signOut(auth);
@@ -229,25 +287,42 @@ onAuthStateChanged(auth, async (user) => {
     desenhar();
   } catch (e) {
     console.warn(e);
+    if (vez !== entrar.vez) return;
+    clearTimeout(entrar.prazo);
+    // Sem rede a sessão continua: sair aqui terminava-a também nos outros separadores.
+    if (semRede(e)) return mostrarSemLigacao(user);
     await signOut(auth);
     mostrarLogin(mensagemDeErro(e));
   }
-});
+}
+
+onAuthStateChanged(auth, entrar);
 
 /** Liga as coleções ao estado. Cada alteração no Firestore volta a desenhar a página. */
 function ouvirDados() {
-  const ouvir = (nome, chave = nome) => {
+  const ouvir = (nome, chave = nome, quais = collection(db, nome)) => {
+    aOuvir.add(nome);
     pararDeOuvir.push(
       onSnapshot(
-        collection(db, nome),
+        quais,
+        { includeMetadataChanges: true },
         (snap) => {
+          // Sem rede chega uma lista vazia que não vem do servidor. Espera-se pela verdadeira.
+          if (carregadas.has(nome) ? !snap.docChanges().length : snap.metadata.fromCache) return;
           dados[chave] = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+          // Um número de horas impossível prendia o calendário.
+          if (nome === "exames" || nome === "teoricas") {
+            dados[chave].forEach((x) => { x.blocos = Math.min(3, Math.max(1, Math.trunc(x.blocos) || 1)); });
+          }
+          if (nome === "users") dados.users.forEach((u) => { u.nome = String(u.nome ?? SEM_NOME); });
           carregadas.add(nome);
           if (nome === "users" || nome === "nomes") manterNomes();
           desenhar();
         },
         (e) => {
           console.warn(nome, e);
+          carregadas.add(nome);
+          desenhar();
           avisar(`Não foi possível ler "${nome}": ${mensagemDeErro(e)}`);
         },
       ),
@@ -262,15 +337,32 @@ function ouvirDados() {
   ouvir("exames");
   ouvir("teoricas");
   ouvir("nomes");
-  ouvir("ativacoes");
+  // Os códigos de secretarias e admins só o admin os pode ver.
+  ouvir("ativacoes", "ativacoes", eAdmin() ? undefined
+    : query(collection(db, "ativacoes"), where("role", "in", ["aluno", "instrutor"])));
+  // Se a conta for desativada ou apagada com o painel aberto, sai logo.
+  pararDeOuvir.push(
+    onSnapshot(doc(db, "users", dados.eu.uid), async (snap) => {
+      const apagado = !snap.exists() && !snap.metadata.fromCache;
+      if (snap.data()?.ativo !== false && !apagado) return;
+      await signOut(auth);
+      mostrarLogin(apagado ? SEM_ACESSO : CONTA_DESATIVADA);
+    }, (e) => console.warn("perfil", e)),
+  );
+  aOuvir.add("definicoes");
   pararDeOuvir.push(
     onSnapshot(
       doc(db, "escola", "definicoes"),
       (snap) => {
         dados.definicoes = snap.exists() ? snap.data() : null;
+        carregadas.add("definicoes");
         desenhar();
       },
-      (e) => console.warn("definicoes", e),
+      (e) => {
+        console.warn("definicoes", e);
+        carregadas.add("definicoes");
+        desenhar();
+      },
     ),
   );
 }
@@ -300,23 +392,42 @@ const PAGINAS = {
 
 function rotaAtual() {
   const [nome, ...resto] = location.hash.replace(/^#\/?/, "").split("/");
-  const existe = PAGINAS[nome] && (!PAGINAS[nome].soAdmin || eAdmin());
+  const existe = Object.hasOwn(PAGINAS, nome) && (!PAGINAS[nome].soAdmin || eAdmin());
   return { nome: existe ? nome : "resumo", parametro: resto.join("/") };
 }
 
 let paginaAtiva = null;
 
+// Com o rato carregado não se redesenha (no máximo 1 segundo): o botão mudava e o clique perdia-se.
+let premido = 0;
+function largar() {
+  clearTimeout(premido);
+  premido = 0;
+  if (desenhar.adiado) desenhar();
+}
+window.addEventListener("pointerdown", () => { clearTimeout(premido); premido = setTimeout(largar, 1000); }, true);
+["pointerup", "pointercancel"].forEach((tipo) => window.addEventListener(tipo, () => { if (premido) setTimeout(largar, 50); }, true));
+window.addEventListener("click", () => { clearTimeout(premido); premido = 0; }, true);
+
 /** Desenha o menu e a página atual. As páginas podem guardar o seu estado entre desenhos. */
 export function desenhar() {
   if (!dados.eu) return;
+  // Numa data a ser escrita não se mexe: desenha-se quando a pessoa sair do campo.
+  if (document.activeElement?.dataset.aEscrever) return;
+  const falta = [...aOuvir].some((c) => !carregadas.has(c));
+  if (falta && document.getElementById("tentar")) return; // já se mostrou que não há ligação
+  if (!falta) clearTimeout(entrar.prazo);
+  desenhar.adiado = premido > 0;
+  if (desenhar.adiado) return;
   // As propostas caducadas saem da agenda (o bloco fica livre) e passam a "sem resposta".
-  // Volta a desenhar quando caducar a próxima, mesmo sem dados novos.
+  // Volta a desenhar quando caducar a próxima, e a cada hora certa (o que era futuro já passou, ou já é outro dia).
   const agora = Date.now();
   dados.marcacoes = dados.todasMarcacoes.filter((m) => !caducou(m, agora));
   dados.semResposta = dados.todasMarcacoes.filter((m) => caducou(m, agora) && m.inicio > agora);
   clearTimeout(desenhar.prazo);
+  const horaCerta = (Math.floor(agora / 3_600_000) + 1) * 3_600_000;
   const prazos = dados.marcacoes.filter((m) => m.estado === "PROPOSTA").map((m) => m.expiraEm);
-  if (prazos.length) desenhar.prazo = setTimeout(desenhar, Math.min(...prazos) - Date.now() + 500);
+  desenhar.prazo = setTimeout(desenhar, Math.min(horaCerta, ...prazos) - agora + 500);
   const { nome, parametro } = rotaAtual();
   const def = PAGINAS[nome];
   const pedidos = gruposDePedidos().length;
@@ -325,8 +436,9 @@ export function desenhar() {
     `<a href="#${id}" ${(def.menu ?? nome) === id ? 'aria-current="page"' : ""}>${texto}${extra}</a>`;
 
   // Guarda o foco e o scroll para o redesenho em tempo real não atrapalhar quem está a trabalhar.
-  const focado = document.activeElement?.id;
-  const cursor = focado ? document.activeElement.selectionStart : null;
+  const antes = document.activeElement;
+  const focado = antes?.id;
+  const cursor = focado ? antes.selectionStart : null;
   const scroll = window.scrollY;
 
   raiz.innerHTML = `
@@ -363,11 +475,26 @@ export function desenhar() {
     if (confirm("Queres terminar sessão?")) signOut(auth);
   });
   const conteudo = document.getElementById("conteudo");
+  conteudo.addEventListener("click", travarCliques, true);
   if (paginaAtiva?.nome !== nome) paginaAtiva = { nome, estado: {} };
-  def.pagina(conteudo, parametro, paginaAtiva.estado);
+  if (falta) {
+    conteudo.innerHTML = A_CARREGAR;
+  } else {
+    try {
+      def.pagina(conteudo, parametro, paginaAtiva.estado);
+    } catch (e) {
+      console.error(e);
+      conteudo.innerHTML = `<p class="erro" role="alert">Não foi possível mostrar esta página.</p>`;
+    }
+  }
   document.title = `${def.titulo} - Caderneta Digital`;
 
-  const campo = focado ? document.getElementById(focado) : null;
+  let campo = focado ? document.getElementById(focado) : null;
+  // Nestes campos o browser não diz onde está o cursor: fica o próprio campo, para o texto não se baralhar.
+  if (campo && ["email", "number"].includes(campo.type) && campo.value === antes.value) {
+    campo.replaceWith(antes);
+    campo = antes;
+  }
   if (campo) {
     campo.focus();
     if (campo.type === "search" || campo.type === "text") {
@@ -379,6 +506,8 @@ export function desenhar() {
 }
 
 window.addEventListener("hashchange", () => {
+  if (document.activeElement?.dataset.aEscrever) document.activeElement.blur();
+  fecharJanelas();
   window.scrollTo(0, 0);
   desenhar();
 });
