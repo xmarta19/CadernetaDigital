@@ -172,6 +172,8 @@ Abre o painel com a conta de admin e a app com a conta do instrutor (Rui Costa).
 4. **Voltar a ter rede.** Liga a internet. O aviso desaparece e, no painel, em "Alunos", o número de aulas desse aluno aumenta.
 5. **Pedir uma aula como aluno.** Termina a sessão e entra com a conta do aluno (Diogo Ferreira). Em "Agenda", toca em "Pedir aula" e envia o pedido. Ele aparece no calendário do painel e na agenda do instrutor.
 
+[Ver as capturas de cada passo](testes/instalacao/README.md#demonstração)
+
 ## Testes
 
 ```powershell
