@@ -2,6 +2,8 @@
 
 App Android e painel web para uma escola de condução marcar as aulas práticas e teóricas e acompanhar cada aluno ao seu ritmo.
 
+https://github.com/user-attachments/assets/3dad162c-1bbd-4a0d-8525-28da31184747
+
 ## O problema
 
 Tirar a carta demora meses e junta três realidades distintas: o aluno, o instrutor e a escola.
