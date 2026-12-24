@@ -440,6 +440,7 @@ export function desenhar() {
   const focado = antes?.id;
   const cursor = focado ? antes.selectionStart : null;
   const scroll = window.scrollY;
+  const listas = [...raiz.querySelectorAll(".lista[id]")].map((l) => [l.id, l.scrollTop]);
 
   raiz.innerHTML = `
     <div class="painel">
@@ -503,6 +504,7 @@ export function desenhar() {
     }
   }
   window.scrollTo(0, scroll);
+  listas.forEach(([id, topo]) => { const l = document.getElementById(id); if (l) l.scrollTop = topo; });
 }
 
 window.addEventListener("hashchange", () => {

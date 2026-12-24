@@ -96,8 +96,8 @@ export function paginaCalendario(raiz, _parametro, estado) {
       <div class="lateral coluna-lateral">
       <section class="cartao" aria-label="Pedidos dos alunos">
         <h2>Pedidos dos alunos ${pedidos.length ? `<span class="chip aviso">${pedidos.length}</span>` : ""}</h2>
-        ${pedidos.length === 0 ? `<p class="nota">Não há pedidos por responder.</p>` : ""}
-        <div style="display: flex; flex-direction: column; gap: 10px">
+        ${pedidos.length === 0 ? `<p class="nota">Não há pedidos por responder.</p>` : `
+        <div class="lista" id="lista-pedidos">
           ${pedidos.map(({ m, n }) => `
             <div class="pedido">
               <button class="ver-pedido" data-ver-pedido="${esc(m.id)}" title="Ver no calendário">
@@ -109,12 +109,12 @@ export function paginaCalendario(raiz, _parametro, estado) {
                 <button class="botao secundario pequeno" data-recusar="${esc(m.id)}">Recusar</button>
               </div>
             </div>`).join("")}
-        </div>
+        </div>`}
       </section>
       ${listaRespostas.length === 0 ? "" : `
       <section class="cartao" aria-label="Por remarcar">
         <h2>Por remarcar</h2>
-        <div style="display: flex; flex-direction: column; gap: 10px">
+        <div class="lista" id="lista-remarcar">
           ${listaRespostas.map((r) => `
             <div class="pedido">
               <div>
@@ -321,7 +321,7 @@ function grelhaDia(dia, lista, horario, agora) {
   const agendas = new Map(lista.map((i) => [i.id, agendaDe(i.id)]));
   return `
     <div class="tabela-caixa">
-      <div class="semana" style="grid-template-columns: 56px repeat(${lista.length}, minmax(140px, 1fr))">
+      <div class="semana" style="min-width: ${56 + 146 * lista.length}px; grid-template-columns: 56px repeat(${lista.length}, minmax(140px, 1fr))">
         <span></span>
         ${lista.map((i) => `<div class="dia"><strong style="font-size: 14px">${esc(i.nome)}</strong></div>`).join("")}
         ${horas.map((h) => `
